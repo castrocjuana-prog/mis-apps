@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v22-dic-bandeja-agentes</div>
+    <div class="logo-s">Jua &amp; Coco · v22b-dic-bandeja-agentes</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -2294,7 +2294,7 @@ function _fusionar(actual,nuevos){
       if(nr===nl)return;
       if(soloAgregar){
         if(tab==='CONFIG'&&String(r[0])==='inboxHechos'){/* se une más abajo */}
-        else{res.conflictos.push(tab+': '+(r[2]||r[1]||k));return;}
+        else{res.conflictos.push({tab,k,local:loc[i],sheet:r});loc[i]=r;return;}
       }
       const cambioSheet=fs.has(k)&&fs.get(k)!==nr, cambioLocal=!fl.has(k)||fl.get(k)!==nl;
       if(tab==='CONFIG'&&String(r[0])==='inboxHechos'){
@@ -2302,7 +2302,7 @@ function _fusionar(actual,nuevos){
         loc[i]=['inboxHechos',JSON.stringify([...new Set([...a,...b].map(String))].filter(x=>!_inboxPodados.has(x)))];if(cambioSheet)res.actualizadas++;return;
       }
       if(cambioSheet&&!cambioLocal){loc[i]=r;res.actualizadas++;}
-      else if(cambioSheet&&cambioLocal)res.conflictos.push(tab+': '+(r[2]||r[1]||k));
+      else if(cambioSheet&&cambioLocal){res.conflictos.push({tab,k,local:loc[i],sheet:r});loc[i]=r;} // gana el Sheet; lo de acá va a CONFLICTOS
     });
     extra.forEach(r=>loc.push(r));
     if(_GUARD_TABS.includes(tab))nuevos.counts[tab]=loc.length;
@@ -2323,7 +2323,6 @@ const _INBOX_FILAS={
   ITALIA_CLASES:{get:d=>_italiaClasesToRows(d.italiaClases),set:(d,rows)=>{d.italiaClases=_rowsToItaliaClases(rows);}},
 };
 let _inboxCorriendo=false;
-let _hayConflicto=false;
 const _inboxPodados=new Set(); // ids que ya no están en la bandeja: no se vuelven a sumar al unir
 async function _absorberInbox(){
   if(!CR||_inboxCorriendo)return;
@@ -2378,6 +2377,28 @@ async function _absorberInbox(){
   finally{_inboxCorriendo=false;}
 }
 
+// ── CONFLICTOS: la versión de este dispositivo de un registro que también se cambió en otro lado. La app solo AGREGA filas ahí.
+const CONFLICTOS_TAB='CONFLICTOS', _LS_CONF='jua_g26h_conflictos';
+async function _guardarConflictos(lista){
+  const ahora=new Date().toISOString();
+  const disp=(navigator.userAgent.match(/iPhone|iPad|Android|Mac|Windows|Linux/)||['?'])[0];
+  const filas=lista.map(c=>[ahora,disp,c.tab,c.k,JSON.stringify(c.local),JSON.stringify(c.sheet)]);
+  try{const prev=JSON.parse(localStorage.getItem(_LS_CONF)||'[]');localStorage.setItem(_LS_CONF,JSON.stringify(prev.concat(filas).slice(-500)));}catch(e){}
+  const t=await getT();
+  const rt=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}?fields=sheets.properties.title`,{headers:{Authorization:`Bearer ${t}`}});
+  if(!rt.ok)throw new Error('No se pudo verificar la pestaña CONFLICTOS ('+rt.status+'). No se guardó nada.');
+  const titulos=new Set(((await rt.json()).sheets||[]).map(x=>x.properties.title));
+  if(!titulos.has(CONFLICTOS_TAB)){
+    const c=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}:batchUpdate`,{method:'POST',headers:{Authorization:`Bearer ${t}`,'Content-Type':'application/json'},body:JSON.stringify({requests:[{addSheet:{properties:{title:CONFLICTOS_TAB}}}]})});
+    if(!c.ok)throw new Error('No se pudo crear la pestaña CONFLICTOS ('+c.status+'). No se guardó nada.');
+    filas.unshift(['fecha','dispositivo','pestaña','registro','version_de_este_dispositivo','version_que_quedo']);
+  }
+  const r=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}/values/${encodeURIComponent(CONFLICTOS_TAB+'!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,{method:'POST',headers:{Authorization:`Bearer ${t}`,'Content-Type':'application/json'},body:JSON.stringify({values:filas})});
+  if(!r.ok)throw new Error('No se pudieron guardar los conflictos ('+r.status+'). No se guardó nada.');
+  const nombres=lista.map(c=>c.tab+': '+(c.local[2]||c.local[1]||c.k)).slice(0,10).join('\n');
+  setTimeout(()=>alert('Aviso: '+lista.length+' registro(s) se cambiaron en este dispositivo y también en otro lado.\n\nQuedó la versión del Sheet. La tuya NO se perdió: está en la pestaña CONFLICTOS del Sheet.\n\n'+nombres),0);
+}
+
 let _saveChain=Promise.resolve();
 // ── SAVE — escribe todas las pestañas (de a un guardado por vez) ──
 function save(){
@@ -2403,11 +2424,10 @@ async function _doSave(){
     if(!_permitirReduccion){
       fus=_fusionar(actual,nuevos);
       if(fus.conflictos.length){
-        _hayConflicto=true;
-        setSyncing(false);
-        tst('⚠️ NO se guardó: hay registros cambiados acá y en otro lado. Tocá "🔄 Recargar del Sheet".','err');
-        alert('PROTECCIÓN DE DATOS — no se guardó nada en el Sheet.\n\nEstos registros se cambiaron en este dispositivo y también en otro lado (otro dispositivo o un agente):\n'+fus.conflictos.slice(0,10).join('\n')+'\n\nTocá "🔄 Recargar del Sheet": te va a ofrecer bajar un backup con lo de este dispositivo y traer lo del Sheet.');
-        return;
+        // Registros cambiados acá Y en otro lado: queda la versión del Sheet y la de este dispositivo se guarda
+        // ANTES de escribir nada en la pestaña CONFLICTOS (y en el navegador). Si eso falla, no se guarda nada.
+        await _guardarConflictos(fus.conflictos);
+        fus.actualizadas+=fus.conflictos.length; // para traer a pantalla la versión del Sheet
       }
     }
     if(!_permitirReduccion){
@@ -2460,16 +2480,9 @@ async function loadFromSheet(){
   if(!CR){tst('Conectá el Sheet primero (botón arriba)','err');return;}
   if(localStorage.getItem(_LS_PEND)==='1'){
     tst('Subiendo primero los cambios sin guardar de este dispositivo...','');
-    _hayConflicto=false;
     await save();
     if(localStorage.getItem(_LS_PEND)==='1'){
-      if(_hayConflicto&&confirm('Hay registros cambiados en este dispositivo Y en otro lado, así que no se pueden subir solos.\n\n¿Querés descargar un backup (JSON) con lo de este dispositivo y recargar del Sheet? Lo que está en el Sheet queda igual; tus cambios en conflicto quedan en el backup para volver a cargarlos a mano.')){
-        exportarDatos();
-        try{localStorage.removeItem(_LS_PEND);}catch(e){}
-        _hayConflicto=false;
-      } else {
-        tst('⚠️ No se pudieron subir los cambios de este dispositivo. NO se recargó para no perderlos.','err');return;
-      }
+      tst('⚠️ No se pudieron subir los cambios de este dispositivo (¿sin conexión?). NO se recargó para no perderlos. Probá de nuevo.','err');return;
     }
   }
   const _cambiosAlEmpezar=_cambiosLocales;
@@ -3898,12 +3911,12 @@ function importarDatos(input){
     try{
       const datos=JSON.parse(e.target.result);
       if(!datos.fijos||!datos.vars){alert('El archivo no parece ser un backup válido de esta app.');return;}
-      if(!confirm('¿Importar datos? Esto reemplaza todo lo que hay actualmente en la app.'))return;
+      if(!confirm('¿Importar este backup?\n\nSe SUMA a lo que hay en el Sheet: no se borra nada. Si un registro del backup es distinto del que está en el Sheet, queda el del Sheet y el del backup se guarda en la pestaña CONFLICTOS.'))return;
       D=datos;
       mes=D.mes||4;
       anio=Number(D.anio)||anio;fijosYear=anio;_linkTc();renderAniosSelect();actualizarEtiquetasAnio();
       document.getElementById('mes-global').value=mes;
-      _permitirReduccion=true; // importar un backup puede tener menos registros: lo confirmaste arriba
+      _foto=null; // modo "solo agregar": nada del Sheet se modifica ni se borra
       save();
       // re-render page activa
       const ap=document.querySelector('.page.active')?.id?.replace('page-','');
