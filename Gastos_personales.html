@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v20-dic-arq</div>
+    <div class="logo-s">Jua &amp; Coco · v21-dic-guardado-seguro</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -2151,6 +2151,7 @@ async function _readAllSheets(){
   // Anotar cuántas filas tiene cada pestaña (para la protección al guardar)
   const _c={};_GUARD_TABS.forEach((tab,i)=>{_c[tab]=get(i+1).length;});
   _rowCounts=_c;
+  _ultimaLectura={};_GUARD_TABS.forEach((tab,i)=>{_ultimaLectura[tab]=get(i+1);});
   return{
     fijos,vars,aceites,repuestos:cfg.repuestos||{kuga:[],mitsu:[],lancha:[]},
     clasesJua:clases.jua,clasesCoco:clases.coco,changas,ottos:cfg.ottos||[],
@@ -2203,6 +2204,75 @@ async function _leerConteoFilas(){
   return c;
 }
 
+// ── GUARDADO SEGURO (v21): nunca se pisan filas cargadas desde otro lado ──
+// Antes de cada guardado se relee el Sheet y se compara contra la "foto" de la última sincronización de ESTE dispositivo:
+//  · fila en el Sheet que este dispositivo nunca vio (la cargó otro dispositivo, un agente o Jua a mano) → se conserva y se suma.
+//  · fila que cambió en el Sheet y acá no se tocó → gana la del Sheet.
+//  · fila que este dispositivo borró (estaba en la foto) → se borra, salvo que alguien la haya cambiado en el Sheet: ahí se conserva.
+//  · misma fila cambiada en los dos lados → NO se guarda nada y se avisa (conflicto).
+let _ultimaLectura=null;   // última lectura cruda del Sheet {TAB:[filas]}
+let _foto=null;            // {TAB:{sheet:Map(clave→fila normalizada), local:Map(clave→fila normalizada)}}
+const _norm=r=>{const a=(r||[]).map(v=>v===undefined||v===null?'':String(v));while(a.length&&a[a.length-1]==='')a.pop();return JSON.stringify(a);};
+function _claveFila(tab,r){
+  if(!r||!r.length)return '';
+  let k='';
+  if(tab==='VARS')k=r[2]!==undefined&&r[2]!==''?r[0]+'|'+r[1]+'|'+r[2]:'';
+  else if(tab==='FIJOS')k=r[1]!==undefined&&r[1]!==''?r[0]+'|'+r[1]:'';
+  else k=r[0]!==undefined&&r[0]!==''?String(r[0]):'';
+  if(k)return 'id:'+k;
+  const n=_norm(r);return n==='[]'?'':'fila:'+n; // fila sin id: se identifica por su contenido
+}
+function _mapaFilas(tab,rows){
+  const m=new Map();(rows||[]).slice(1).forEach(r=>{const k=_claveFila(tab,r);if(k)m.set(k,_norm(r));});return m;
+}
+function _tomarFoto(lectura){
+  if(!lectura){_foto=null;return;}
+  const loc=_buildSheetData(D).data;const f={};
+  _GUARD_TABS.forEach(tab=>{
+    const l=loc.find(x=>x.range.split('!')[0]===tab);
+    f[tab]={sheet:_mapaFilas(tab,lectura[tab]),local:_mapaFilas(tab,l?l.values:[])};
+  });
+  _foto=f;
+}
+async function _leerPestanas(){
+  const t=await getT();
+  const qs=_GUARD_TABS.map(tab=>'ranges='+encodeURIComponent(_READ_RANGES[tab])).join('&');
+  const r=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING&${qs}`,{headers:{Authorization:`Bearer ${t}`}});
+  if(!r.ok)throw new Error('No se pudo leer el Sheet para verificar antes de guardar ('+r.status+'). No se guardó nada.');
+  const dd=await r.json();const out={};
+  _GUARD_TABS.forEach((tab,i)=>{out[tab]=(dd.valueRanges||[])[i]?.values||[];});
+  return out;
+}
+// Fusiona lo que hay hoy en el Sheet (actual) con lo que quiere escribir este dispositivo (nuevos). No escribe nada.
+function _fusionar(actual,nuevos){
+  const res={sumadas:0,actualizadas:0,conservadas:0,conflictos:[]};
+  nuevos.data.forEach(d=>{
+    const tab=d.range.split('!')[0];
+    if(!_GUARD_TABS.includes(tab))return;
+    const fs=_foto&&_foto[tab]?_foto[tab].sheet:new Map(), fl=_foto&&_foto[tab]?_foto[tab].local:new Map();
+    const loc=d.values, idx=new Map();
+    loc.forEach((r,i)=>{if(i>0){const k=_claveFila(tab,r);if(k&&!idx.has(k))idx.set(k,i);}});
+    const extra=[];
+    (actual[tab]||[]).slice(1).forEach(r=>{
+      const k=_claveFila(tab,r);if(!k)return;
+      const nr=_norm(r);
+      if(!idx.has(k)){
+        if(!fs.has(k)){extra.push(r);res.sumadas++;}                       // nueva, cargada desde otro lado
+        else if(fs.get(k)!==nr){extra.push(r);res.conservadas++;}            // la borré acá, pero otro la cambió: se conserva
+        // si no: la borré acá y nadie la tocó → se borra
+        return;
+      }
+      const i=idx.get(k), nl=_norm(loc[i]);
+      if(nr===nl)return;
+      const cambioSheet=fs.has(k)&&fs.get(k)!==nr, cambioLocal=!fl.has(k)||fl.get(k)!==nl;
+      if(cambioSheet&&!cambioLocal){loc[i]=r;res.actualizadas++;}
+      else if(cambioSheet&&cambioLocal)res.conflictos.push(tab+': '+(r[2]||r[1]||k));
+    });
+    extra.forEach(r=>loc.push(r));
+    nuevos.counts[tab]=loc.length;
+  });
+  return res;
+}
 let _saveChain=Promise.resolve();
 // ── SAVE — escribe todas las pestañas (de a un guardado por vez) ──
 function save(){
@@ -2216,10 +2286,21 @@ async function _doSave(){
   try{
     // 0) Que existan las pestañas de Italia (se crean vacías una sola vez). Si falla, no se escribe nada.
     await _asegurarPestanasItalia();
-    // 1) Saber cuántas filas tiene hoy el Sheet (una sola lectura por sesión; después se lleva la cuenta)
-    if(!_rowCounts)_rowCounts=await _leerConteoFilas();
-    // 2) Armar lo que se va a escribir y verificar
+    // 1) Leer cómo está HOY el Sheet (siempre, antes de cada guardado)
+    const actual=await _leerPestanas();
+    _rowCounts={};_GUARD_TABS.forEach(tab=>{_rowCounts[tab]=(actual[tab]||[]).length;});
+    // 2) Armar lo que se va a escribir y fusionar con lo que cargaron otros (salvo al importar un backup a propósito)
     const nuevos=_buildSheetData(D);
+    let fus={sumadas:0,actualizadas:0,conservadas:0,conflictos:[]};
+    if(!_permitirReduccion){
+      fus=_fusionar(actual,nuevos);
+      if(fus.conflictos.length){
+        setSyncing(false);
+        tst('⚠️ NO se guardó: hay registros cambiados acá y en otro lado. Tocá "🔄 Recargar del Sheet".','err');
+        alert('PROTECCIÓN DE DATOS — no se guardó nada en el Sheet.\n\nEstos registros se cambiaron en este dispositivo y también en otro lado (otro dispositivo o un agente):\n'+fus.conflictos.slice(0,10).join('\n')+'\n\nTocá "🔄 Recargar del Sheet" y volvé a hacer tu cambio.');
+        return;
+      }
+    }
     if(!_permitirReduccion){
       const problemas=[];
       _GUARD_TABS.forEach(tab=>{
@@ -2247,6 +2328,17 @@ async function _doSave(){
     }
     _rowCounts=nuevos.counts;
     _permitirReduccion=false;
+    // 5) Releer el Sheet: nueva foto de sincronización y, si se sumó algo de otro lado, traerlo a la pantalla
+    if(fus.sumadas||fus.actualizadas||fus.conservadas){
+      const loaded=await _readAllSheets();
+      D=loaded;mes=D.mes||mes;anio=Number(D.anio)||anio;fijosYear=anio;_linkTc();
+      try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){}
+      _tomarFoto(_ultimaLectura);
+      renderAll();
+      tst(`Guardado ✓ · se sumaron ${fus.sumadas+fus.conservadas} registro(s) y se actualizaron ${fus.actualizadas} cargados desde otro lado`,'ok');
+    } else {
+      _tomarFoto(await _leerPestanas());
+    }
   }catch(ex){console.error('save:',ex);tst('Error guardando: '+ex.message,'err');}
   setSyncing(false);
 }
@@ -2284,6 +2376,7 @@ async function loadFromSheet(){
       D=loaded;
       mes=D.mes||new Date().getMonth()+1;
       anio=Number(D.anio)||anio;fijosYear=anio;_linkTc();
+      _tomarFoto(_ultimaLectura);
       try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){}
       tst('Datos cargados del Sheet ✓','ok');
     }
