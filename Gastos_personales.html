@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v21b-dic-guardado-seguro</div>
+    <div class="logo-s">Jua &amp; Coco · v22-dic-bandeja-agentes</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -2069,6 +2069,7 @@ function _configToRows(D){
     ['tcAnios',JSON.stringify(D.tcAnios||{})],
     ['anio',String(D.anio||anio)],
     ['italiaTc',String(D.italiaTc||'')],
+    ['inboxHechos',JSON.stringify(D.inboxHechos||[])],
   ];
 }
 function _rowsToConfig(rows){
@@ -2167,6 +2168,7 @@ async function _readAllSheets(){
     italiaGastos:hayItalia?_rowsToItaliaGastos(get(11)):[],
     italiaClases:hayItalia?_rowsToItaliaClases(get(12)):[],
     italiaTc:Number(cfg.italiaTc)||undefined,
+    inboxHechos:Array.isArray(cfg.inboxHechos)?cfg.inboxHechos:[],
   };
 }
 
@@ -2292,6 +2294,10 @@ function _fusionar(actual,nuevos){
       if(nr===nl)return;
       if(soloAgregar){loc[i]=r;res.actualizadas++;return;}
       const cambioSheet=fs.has(k)&&fs.get(k)!==nr, cambioLocal=!fl.has(k)||fl.get(k)!==nl;
+      if(tab==='CONFIG'&&String(r[0])==='inboxHechos'){
+        let a=[],b=[];try{a=JSON.parse(r[1]||'[]');}catch(e){}try{b=JSON.parse(loc[i][1]||'[]');}catch(e){}
+        loc[i]=['inboxHechos',JSON.stringify([...new Set([...a,...b].map(String))])];if(cambioSheet)res.actualizadas++;return;
+      }
       if(cambioSheet&&!cambioLocal){loc[i]=r;res.actualizadas++;}
       else if(cambioSheet&&cambioLocal)res.conflictos.push(tab+': '+(r[2]||r[1]||k));
     });
@@ -2300,6 +2306,67 @@ function _fusionar(actual,nuevos){
   });
   return res;
 }
+// ── AGENTES_INBOX: bandeja donde los agentes (Pepa, Gastón...) dejan registros. La app NUNCA escribe ni borra en esa pestaña.
+// Columnas: A id (único) · B destino · C datos (JSON) · D agente · E creado · F nota
+//  destino VARS / CLASES / CHANGAS / ITALIA_GASTOS / ITALIA_CLASES → datos = la fila completa (array) con el mismo formato de esa pestaña
+//  destino FIJOS_MONTO → datos = {"anio":2026,"id":<id del fijo>,"mes":11,"monto":12345,"fecha":"2026-11-05"} (solo si ese mes está vacío)
+// Cada registro se absorbe una sola vez (sus ids quedan en CONFIG → inboxHechos).
+const INBOX_TAB='AGENTES_INBOX';
+const _INBOX_FILAS={
+  VARS:{get:d=>_varsToRows(d.vars),set:(d,rows)=>{d.vars=_rowsToVars(rows);}},
+  CLASES:{get:d=>_clasesToRows(d.clasesJua,d.clasesCoco),set:(d,rows)=>{const c=_rowsToClases(rows);d.clasesJua=c.jua;d.clasesCoco=c.coco;}},
+  CHANGAS:{get:d=>_changasToRows(d.changas),set:(d,rows)=>{d.changas=_rowsToChangas(rows);}},
+  ITALIA_GASTOS:{get:d=>_italiaGastosToRows(d.italiaGastos),set:(d,rows)=>{d.italiaGastos=_rowsToItaliaGastos(rows);}},
+  ITALIA_CLASES:{get:d=>_italiaClasesToRows(d.italiaClases),set:(d,rows)=>{d.italiaClases=_rowsToItaliaClases(rows);}},
+};
+let _inboxCorriendo=false;
+async function _absorberInbox(){
+  if(!CR||_inboxCorriendo)return;
+  _inboxCorriendo=true;
+  try{
+    const t=await getT();
+    const rt=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}?fields=sheets.properties.title`,{headers:{Authorization:`Bearer ${t}`}});
+    if(!rt.ok)return;
+    const titulos=new Set(((await rt.json()).sheets||[]).map(x=>x.properties.title));
+    if(!titulos.has(INBOX_TAB))return;
+    const r=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}/values/${encodeURIComponent(INBOX_TAB+'!A1:F5000')}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`,{headers:{Authorization:`Bearer ${t}`}});
+    if(!r.ok)return;
+    const filas=((await r.json()).values||[]).slice(1);
+    const hechos=new Set((D.inboxHechos||[]).map(String));
+    const ok=[],salteados=[];
+    filas.forEach(f=>{
+      const id=String(f[0]??'').trim();if(!id||hechos.has(id))return;
+      const destino=String(f[1]||'').trim().toUpperCase();
+      let datos;try{datos=typeof f[2]==='string'?JSON.parse(f[2]):f[2];}catch(e){salteados.push(id+' (JSON inválido)');return;}
+      if(destino==='FIJOS_MONTO'){
+        const arr=(D.fijos||{})[String(datos.anio)]||[];
+        const fx=arr.find(x=>String(x.id)===String(datos.id));
+        const mes=Number(datos.mes);
+        if(!fx||!(mes>=1&&mes<=12)){salteados.push(id+' (fijo no encontrado)');return;}
+        if(!fx.m)fx.m={};
+        if(Number(fx.m[mes])&&Number(fx.m[mes])!==Number(datos.monto)){salteados.push(id+' ('+fx.n+' ya tiene monto en el mes '+mes+')');hechos.add(id);return;}
+        fx.m[mes]=Number(datos.monto)||0;
+        if(datos.fecha){if(!fx.fechas)fx.fechas={};fx.fechas[mes]=String(datos.fecha);}
+        hechos.add(id);ok.push(id);return;
+      }
+      const h=_INBOX_FILAS[destino];
+      if(!h||!Array.isArray(datos)){salteados.push(id+' (destino '+destino+' no válido)');return;}
+      const rows=h.get(D);
+      const ks=new Set(_claves(destino,rows).filter(Boolean));
+      const k=_claveFila(destino,datos);
+      if(!k){salteados.push(id+' (fila sin id)');return;}
+      if(!ks.has(k)){rows.push(datos);h.set(D,rows);ok.push(id);}
+      hechos.add(id); // si ya estaba (misma clave), se marca como hecho sin duplicar
+    });
+    if(!ok.length&&hechos.size===(D.inboxHechos||[]).length){if(salteados.length)tst('Bandeja de agentes: '+salteados.length+' registro(s) sin cargar: '+salteados.slice(0,3).join(', '),'err');return;}
+    D.inboxHechos=[...hechos];
+    await save();
+    renderAll();
+    tst(`Bandeja de agentes: se cargaron ${ok.length} registro(s)`+(salteados.length?` · ${salteados.length} sin cargar: ${salteados.slice(0,3).join(', ')}`:''),ok.length?'ok':'err');
+  }catch(e){console.error('inbox:',e);}
+  finally{_inboxCorriendo=false;}
+}
+
 let _saveChain=Promise.resolve();
 // ── SAVE — escribe todas las pestañas (de a un guardado por vez) ──
 function save(){
@@ -2423,6 +2490,7 @@ async function loadFromSheet(){
       try{localStorage.removeItem(_LS_PEND);}catch(e){} // lo local quedó reemplazado por el Sheet
       try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){}
       tst('Datos cargados del Sheet ✓','ok');
+      _absorberInbox(); // trae lo que dejaron los agentes en AGENTES_INBOX
     }
     document.getElementById('mes-global').value=mes;
     renderAniosSelect();actualizarEtiquetasAnio();
