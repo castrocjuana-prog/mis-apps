@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v21-dic-guardado-seguro</div>
+    <div class="logo-s">Jua &amp; Coco · v21b-dic-guardado-seguro</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -2232,14 +2232,30 @@ function _claves(tab,rows){
 function _mapaFilas(tab,rows){
   const m=new Map();const ks=_claves(tab,rows);(rows||[]).forEach((r,i)=>{if(ks[i])m.set(ks[i],_norm(r));});return m;
 }
+const _LS_FOTO='jua_g26h_foto', _LS_PEND='jua_g26h_pend';
+let _cambiosLocales=0; // sube con cada cambio local en esta sesión
+function _guardarFotoLS(){
+  try{
+    if(!_foto){localStorage.removeItem(_LS_FOTO);return;}
+    const o={};Object.entries(_foto).forEach(([t,v])=>{o[t]={sheet:[...v.sheet],local:[...v.local]};});
+    localStorage.setItem(_LS_FOTO,JSON.stringify(o));
+  }catch(e){}
+}
+function _leerFotoLS(){
+  try{
+    const o=JSON.parse(localStorage.getItem(_LS_FOTO)||'null');if(!o)return null;
+    const f={};Object.entries(o).forEach(([t,v])=>{f[t]={sheet:new Map(v.sheet),local:new Map(v.local)};});
+    return f;
+  }catch(e){return null;}
+}
 function _tomarFoto(lectura){
-  if(!lectura){_foto=null;return;}
+  if(!lectura){_foto=null;_guardarFotoLS();return;}
   const loc=_buildSheetData(D).data;const f={};
   _MERGE_TABS.forEach(tab=>{
     const l=loc.find(x=>x.range.split('!')[0]===tab);
     f[tab]={sheet:_mapaFilas(tab,lectura[tab]),local:_mapaFilas(tab,l?l.values:[])};
   });
-  _foto=f;
+  _foto=f;_guardarFotoLS();
 }
 async function _leerPestanas(){
   const t=await getT();
@@ -2286,6 +2302,8 @@ let _saveChain=Promise.resolve();
 // ── SAVE — escribe todas las pestañas (de a un guardado por vez) ──
 function save(){
   try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){}
+  _cambiosLocales++;
+  try{localStorage.setItem(_LS_PEND,'1');}catch(e){} // se borra recién cuando el Sheet quedó guardado
   if(!CR)return Promise.resolve();
   _saveChain=_saveChain.then(_doSave,_doSave);
   return _saveChain;
@@ -2344,6 +2362,7 @@ async function _doSave(){
     }
     _rowCounts=nuevos.counts;
     _permitirReduccion=false;
+    try{localStorage.removeItem(_LS_PEND);}catch(e){}
     // 5) Releer el Sheet: nueva foto de sincronización y, si se sumó algo de otro lado, traerlo a la pantalla
     if(fus.sumadas||fus.actualizadas||fus.conservadas){
       const loaded=await _readAllSheets();
@@ -2363,6 +2382,7 @@ async function _doSave(){
 // ── LOAD — lee desde pestañas (con migración automática si es estructura vieja) ──
 async function loadFromSheet(){
   if(!CR){tst('Conectá el Sheet primero (botón arriba)','err');return;}
+  const _cambiosAlEmpezar=_cambiosLocales;
   setSyncing(true);
   try{
     const isNew=await _isNewStructure();
@@ -2390,10 +2410,15 @@ async function loadFromSheet(){
     } else {
       // Estructura nueva: leer normalmente
       const loaded=await _readAllSheets();
+      if(_cambiosLocales!==_cambiosAlEmpezar&&_foto){
+        // Se cargó algo mientras se leía el Sheet: no se pisa la pantalla; se guarda fusionando
+        setSyncing(false);await save();return;
+      }
       D=loaded;
       mes=D.mes||new Date().getMonth()+1;
       anio=Number(D.anio)||anio;fijosYear=anio;_linkTc();
       _tomarFoto(_ultimaLectura);
+      try{localStorage.removeItem(_LS_PEND);}catch(e){} // lo local quedó reemplazado por el Sheet
       try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){}
       tst('Datos cargados del Sheet ✓','ok');
     }
@@ -5210,7 +5235,15 @@ actualizarEtiquetasAnio();
 rFijos();
 rVar();
 // Guardado seguro: con el Sheet conectado, al abrir se trae lo último del Sheet (así ningún dispositivo guarda con datos viejos)
-if(CR)loadFromSheet();
+_foto=_leerFotoLS();
+if(CR){
+  if(localStorage.getItem(_LS_PEND)==='1'&&_foto){
+    tst('Subiendo cambios que habían quedado sin guardar...','');
+    save(); // fusiona con el Sheet usando la foto guardada; si hay algo de otro lado, lo trae
+  } else if(localStorage.getItem(_LS_PEND)==='1'){
+    tst('⚠️ Hay cambios de este dispositivo sin subir al Sheet. No se cargó el Sheet para no perderlos: exportá un backup JSON y avisale a Ada.','err');
+  } else loadFromSheet();
+}
 
 </script>
 
