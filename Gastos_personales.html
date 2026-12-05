@@ -2292,11 +2292,14 @@ function _fusionar(actual,nuevos){
       }
       const i=idx.get(k), nl=_norm(loc[i]);
       if(nr===nl)return;
-      if(soloAgregar){loc[i]=r;res.actualizadas++;return;}
+      if(soloAgregar){
+        if(tab==='CONFIG'&&String(r[0])==='inboxHechos'){/* se une más abajo */}
+        else{res.conflictos.push(tab+': '+(r[2]||r[1]||k));return;}
+      }
       const cambioSheet=fs.has(k)&&fs.get(k)!==nr, cambioLocal=!fl.has(k)||fl.get(k)!==nl;
       if(tab==='CONFIG'&&String(r[0])==='inboxHechos'){
         let a=[],b=[];try{a=JSON.parse(r[1]||'[]');}catch(e){}try{b=JSON.parse(loc[i][1]||'[]');}catch(e){}
-        loc[i]=['inboxHechos',JSON.stringify([...new Set([...a,...b].map(String))])];if(cambioSheet)res.actualizadas++;return;
+        loc[i]=['inboxHechos',JSON.stringify([...new Set([...a,...b].map(String))].filter(x=>!_inboxPodados.has(x)))];if(cambioSheet)res.actualizadas++;return;
       }
       if(cambioSheet&&!cambioLocal){loc[i]=r;res.actualizadas++;}
       else if(cambioSheet&&cambioLocal)res.conflictos.push(tab+': '+(r[2]||r[1]||k));
@@ -2320,6 +2323,8 @@ const _INBOX_FILAS={
   ITALIA_CLASES:{get:d=>_italiaClasesToRows(d.italiaClases),set:(d,rows)=>{d.italiaClases=_rowsToItaliaClases(rows);}},
 };
 let _inboxCorriendo=false;
+let _hayConflicto=false;
+const _inboxPodados=new Set(); // ids que ya no están en la bandeja: no se vuelven a sumar al unir
 async function _absorberInbox(){
   if(!CR||_inboxCorriendo)return;
   _inboxCorriendo=true;
@@ -2334,6 +2339,7 @@ async function _absorberInbox(){
     const filas=((await r.json()).values||[]).slice(1);
     const hechos=new Set((D.inboxHechos||[]).map(String));
     const ok=[],salteados=[];
+    const enBandeja=new Set(filas.map(f=>String(f[0]??'').trim()).filter(Boolean));
     filas.forEach(f=>{
       const id=String(f[0]??'').trim();if(!id||hechos.has(id))return;
       const destino=String(f[1]||'').trim().toUpperCase();
@@ -2346,20 +2352,25 @@ async function _absorberInbox(){
         if(!fx.m)fx.m={};
         if(Number(fx.m[mes])&&Number(fx.m[mes])!==Number(datos.monto)){salteados.push(id+' ('+fx.n+' ya tiene monto en el mes '+mes+')');hechos.add(id);return;}
         fx.m[mes]=Number(datos.monto)||0;
-        if(datos.fecha){if(!fx.fechas)fx.fechas={};fx.fechas[mes]=String(datos.fecha);}
+        if(datos.fecha){if(!fx.fechas)fx.fechas={};if(!fx.fechas[mes])fx.fechas[mes]=String(datos.fecha);}
         hechos.add(id);ok.push(id);return;
       }
       const h=_INBOX_FILAS[destino];
       if(!h||!Array.isArray(datos)){salteados.push(id+' (destino '+destino+' no válido)');return;}
       const rows=h.get(D);
-      const ks=new Set(_claves(destino,rows).filter(Boolean));
       const k=_claveFila(destino,datos);
       if(!k){salteados.push(id+' (fila sin id)');return;}
-      if(!ks.has(k)){rows.push(datos);h.set(D,rows);ok.push(id);}
-      hechos.add(id); // si ya estaba (misma clave), se marca como hecho sin duplicar
+      const ya=rows.slice(1).find(r=>_claveFila(destino,r)===k);
+      if(!ya){rows.push(datos);h.set(D,rows);ok.push(id);hechos.add(id);}
+      else if(_norm(ya)===_norm(datos))hechos.add(id); // ya estaba igual: hecho, sin duplicar
+      else salteados.push(id+' (ya existe otro registro con ese id en '+destino+')'); // no se marca: revisar
     });
-    if(!ok.length&&hechos.size===(D.inboxHechos||[]).length){if(salteados.length)tst('Bandeja de agentes: '+salteados.length+' registro(s) sin cargar: '+salteados.slice(0,3).join(', '),'err');return;}
-    D.inboxHechos=[...hechos];
+    // Solo se guardan los ids que siguen en la bandeja (lo borrado de la bandeja ya no puede volver a entrar): la celda no crece sin fin
+    const nuevosHechos=[...hechos].filter(x=>enBandeja.has(x)).sort();
+    const antes=[...(D.inboxHechos||[]).map(String)].sort();
+    if(!ok.length&&JSON.stringify(nuevosHechos)===JSON.stringify(antes)){if(salteados.length)tst('Bandeja de agentes: '+salteados.length+' registro(s) sin cargar: '+salteados.slice(0,3).join(', '),'err');return;}
+    antes.filter(x=>!enBandeja.has(x)).forEach(x=>_inboxPodados.add(x));
+    D.inboxHechos=nuevosHechos;
     await save();
     renderAll();
     tst(`Bandeja de agentes: se cargaron ${ok.length} registro(s)`+(salteados.length?` · ${salteados.length} sin cargar: ${salteados.slice(0,3).join(', ')}`:''),ok.length?'ok':'err');
@@ -2392,9 +2403,10 @@ async function _doSave(){
     if(!_permitirReduccion){
       fus=_fusionar(actual,nuevos);
       if(fus.conflictos.length){
+        _hayConflicto=true;
         setSyncing(false);
         tst('⚠️ NO se guardó: hay registros cambiados acá y en otro lado. Tocá "🔄 Recargar del Sheet".','err');
-        alert('PROTECCIÓN DE DATOS — no se guardó nada en el Sheet.\n\nEstos registros se cambiaron en este dispositivo y también en otro lado (otro dispositivo o un agente):\n'+fus.conflictos.slice(0,10).join('\n')+'\n\nTocá "🔄 Recargar del Sheet" y volvé a hacer tu cambio.');
+        alert('PROTECCIÓN DE DATOS — no se guardó nada en el Sheet.\n\nEstos registros se cambiaron en este dispositivo y también en otro lado (otro dispositivo o un agente):\n'+fus.conflictos.slice(0,10).join('\n')+'\n\nTocá "🔄 Recargar del Sheet": te va a ofrecer bajar un backup con lo de este dispositivo y traer lo del Sheet.');
         return;
       }
     }
@@ -2448,8 +2460,17 @@ async function loadFromSheet(){
   if(!CR){tst('Conectá el Sheet primero (botón arriba)','err');return;}
   if(localStorage.getItem(_LS_PEND)==='1'){
     tst('Subiendo primero los cambios sin guardar de este dispositivo...','');
+    _hayConflicto=false;
     await save();
-    if(localStorage.getItem(_LS_PEND)==='1'){tst('⚠️ No se pudieron subir los cambios de este dispositivo. NO se recargó para no perderlos. Probá de nuevo con conexión.','err');return;}
+    if(localStorage.getItem(_LS_PEND)==='1'){
+      if(_hayConflicto&&confirm('Hay registros cambiados en este dispositivo Y en otro lado, así que no se pueden subir solos.\n\n¿Querés descargar un backup (JSON) con lo de este dispositivo y recargar del Sheet? Lo que está en el Sheet queda igual; tus cambios en conflicto quedan en el backup para volver a cargarlos a mano.')){
+        exportarDatos();
+        try{localStorage.removeItem(_LS_PEND);}catch(e){}
+        _hayConflicto=false;
+      } else {
+        tst('⚠️ No se pudieron subir los cambios de este dispositivo. NO se recargó para no perderlos.','err');return;
+      }
+    }
   }
   const _cambiosAlEmpezar=_cambiosLocales;
   setSyncing(true);
