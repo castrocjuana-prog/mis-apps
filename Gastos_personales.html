@@ -2239,7 +2239,7 @@ function _guardarFotoLS(){
     if(!_foto){localStorage.removeItem(_LS_FOTO);return;}
     const o={};Object.entries(_foto).forEach(([t,v])=>{o[t]={sheet:[...v.sheet],local:[...v.local]};});
     localStorage.setItem(_LS_FOTO,JSON.stringify(o));
-  }catch(e){}
+  }catch(e){try{localStorage.removeItem(_LS_FOTO);}catch(_){} console.warn('foto no guardada:',e);} // sin foto guardada, al reabrir se usa "solo agregar" (seguro)
 }
 function _leerFotoLS(){
   try{
@@ -2269,6 +2269,7 @@ async function _leerPestanas(){
 // Fusiona lo que hay hoy en el Sheet (actual) con lo que quiere escribir este dispositivo (nuevos). No escribe nada.
 function _fusionar(actual,nuevos){
   const res={sumadas:0,actualizadas:0,conservadas:0,conflictos:[]};
+  const soloAgregar=!_foto; // sin foto no se sabe qué cambió: no se toca nada que ya esté en el Sheet
   nuevos.data.forEach(d=>{
     const tab=d.range.split('!')[0];
     if(!_MERGE_TABS.includes(tab))return;
@@ -2289,6 +2290,7 @@ function _fusionar(actual,nuevos){
       }
       const i=idx.get(k), nl=_norm(loc[i]);
       if(nr===nl)return;
+      if(soloAgregar){loc[i]=r;res.actualizadas++;return;}
       const cambioSheet=fs.has(k)&&fs.get(k)!==nr, cambioLocal=!fl.has(k)||fl.get(k)!==nl;
       if(cambioSheet&&!cambioLocal){loc[i]=r;res.actualizadas++;}
       else if(cambioSheet&&cambioLocal)res.conflictos.push(tab+': '+(r[2]||r[1]||k));
@@ -2301,7 +2303,7 @@ function _fusionar(actual,nuevos){
 let _saveChain=Promise.resolve();
 // ── SAVE — escribe todas las pestañas (de a un guardado por vez) ──
 function save(){
-  try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){}
+  try{localStorage.setItem('jua_g26h',JSON.stringify(D));}catch(e){tst('⚠️ El navegador no pudo guardar una copia local ('+e.name+'). Exportá un backup JSON.','err');}
   _cambiosLocales++;
   try{localStorage.setItem(_LS_PEND,'1');}catch(e){} // se borra recién cuando el Sheet quedó guardado
   if(!CR)return Promise.resolve();
@@ -2313,12 +2315,7 @@ async function _doSave(){
   try{
     // 0) Que existan las pestañas de Italia (se crean vacías una sola vez). Si falla, no se escribe nada.
     await _asegurarPestanasItalia();
-    // 0b) Sin foto de sincronización no se puede saber qué cambió en otro lado → no se guarda (se carga el Sheet al abrir la app)
-    if(!_foto&&!_permitirReduccion){
-      setSyncing(false);
-      tst('⚠️ Todavía no se sincronizó con el Sheet: NO se guardó. Tocá "🔄 Recargar del Sheet" y volvé a cargar.','err');
-      return;
-    }
+    // 0b) Sin foto de sincronización (primera vez, o no se pudo guardar): modo "solo agregar" en _fusionar.
     // 1) Leer cómo está HOY el Sheet (siempre, antes de cada guardado)
     const actual=await _leerPestanas();
     _rowCounts={};_GUARD_TABS.forEach(tab=>{_rowCounts[tab]=(actual[tab]||[]).length;});
@@ -2382,6 +2379,11 @@ async function _doSave(){
 // ── LOAD — lee desde pestañas (con migración automática si es estructura vieja) ──
 async function loadFromSheet(){
   if(!CR){tst('Conectá el Sheet primero (botón arriba)','err');return;}
+  if(localStorage.getItem(_LS_PEND)==='1'){
+    tst('Subiendo primero los cambios sin guardar de este dispositivo...','');
+    await save();
+    if(localStorage.getItem(_LS_PEND)==='1'){tst('⚠️ No se pudieron subir los cambios de este dispositivo. NO se recargó para no perderlos. Probá de nuevo con conexión.','err');return;}
+  }
   const _cambiosAlEmpezar=_cambiosLocales;
   setSyncing(true);
   try{
@@ -5237,11 +5239,9 @@ rVar();
 // Guardado seguro: con el Sheet conectado, al abrir se trae lo último del Sheet (así ningún dispositivo guarda con datos viejos)
 _foto=_leerFotoLS();
 if(CR){
-  if(localStorage.getItem(_LS_PEND)==='1'&&_foto){
+  if(localStorage.getItem(_LS_PEND)==='1'){
     tst('Subiendo cambios que habían quedado sin guardar...','');
-    save(); // fusiona con el Sheet usando la foto guardada; si hay algo de otro lado, lo trae
-  } else if(localStorage.getItem(_LS_PEND)==='1'){
-    tst('⚠️ Hay cambios de este dispositivo sin subir al Sheet. No se cargó el Sheet para no perderlos: exportá un backup JSON y avisale a Ada.','err');
+    save(); // fusiona con el Sheet (con la foto guardada, o "solo agregar" si no hay); si hay algo de otro lado, lo trae
   } else loadFromSheet();
 }
 
