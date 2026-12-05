@@ -1646,8 +1646,8 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         </select>
         <span style="font-size:11px;color:var(--t3)">USD por €:</span>
         <input id="icj-tc" type="number" step="0.01" style="width:90px;padding:5px 8px;font-size:12px">
-        <span style="font-size:11px;color:var(--t3)">TC ARQ (ARS por USD):</span>
-        <input id="icj-tcarq" type="number" step="0.01" placeholder="solo si es ARQ" title="Tipo de cambio que da la app de ARQ" style="width:110px;padding:5px 8px;font-size:12px">
+        <span style="font-size:11px;color:var(--t3)">Pesos ARQ (ARS):</span>
+        <input id="icj-arsarq" type="number" step="any" placeholder="solo si es ARQ" title="Los pesos exactos que da la app de ARQ (para facturar)" style="width:130px;padding:5px 8px;font-size:12px">
       </div>
       <div class="fg" style="grid-template-columns:1fr 80px 160px;margin-bottom:8px">
         <input id="icj-monto" type="number" placeholder="Monto">
@@ -1688,8 +1688,8 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         </select>
         <span style="font-size:11px;color:var(--t3)">USD por €:</span>
         <input id="icc-tc" type="number" step="0.01" style="width:90px;padding:5px 8px;font-size:12px">
-        <span style="font-size:11px;color:var(--t3)">TC ARQ (ARS por USD):</span>
-        <input id="icc-tcarq" type="number" step="0.01" placeholder="solo si es ARQ" title="Tipo de cambio que da la app de ARQ" style="width:110px;padding:5px 8px;font-size:12px">
+        <span style="font-size:11px;color:var(--t3)">Pesos ARQ (ARS):</span>
+        <input id="icc-arsarq" type="number" step="any" placeholder="solo si es ARQ" title="Los pesos exactos que da la app de ARQ (para facturar)" style="width:130px;padding:5px 8px;font-size:12px">
       </div>
       <div class="fg" style="grid-template-columns:1fr 80px 160px;margin-bottom:8px">
         <input id="icc-monto" type="number" placeholder="Monto">
@@ -2027,12 +2027,12 @@ function _rowsToItaliaGastos(rows){
   return (rows||[]).slice(1).filter(r=>r&&r[0]).map(r=>({id:Number(r[0]),f:r[1]||'',d:r[2]||'',cat:r[3]||'',monto:_num(r[4]),mon:r[5]||'EUR',fpago:r[6]||'',tc:_num(r[7]),nota:r[8]||''}));
 }
 function _italiaClasesToRows(arr){
-  const rows=[['id','quien','cliente','fecha','contacto','nota','tipoPago','monto','mon','fpago','monto2','mon2','fpago2','tc','tcArq','facturado']];
-  (arr||[]).forEach(c=>rows.push([String(c.id),c.quien||'',c.cliente||'',c.f||'',c.contacto||'',c.nota||'',c.tipoPago||'simple',c.monto||0,c.mon||'EUR',c.fpago||'',c.monto2||'',c.mon2||'',c.fpago2||'',c.tc||'',c.tcArq||'',c.facturado?JSON.stringify(c.facturado):'']));
+  const rows=[['id','quien','cliente','fecha','contacto','nota','tipoPago','monto','mon','fpago','monto2','mon2','fpago2','tc','arsArq','facturado']];
+  (arr||[]).forEach(c=>rows.push([String(c.id),c.quien||'',c.cliente||'',c.f||'',c.contacto||'',c.nota||'',c.tipoPago||'simple',c.monto||0,c.mon||'EUR',c.fpago||'',c.monto2||'',c.mon2||'',c.fpago2||'',c.tc||'',c.arsArq||'',c.facturado?JSON.stringify(c.facturado):'']));
   return rows;
 }
 function _rowsToItaliaClases(rows){
-  return (rows||[]).slice(1).filter(r=>r&&r[0]).map(r=>({id:Number(r[0]),quien:r[1]||'jua',cliente:r[2]||'',f:r[3]||'',contacto:r[4]||'',nota:r[5]||'',tipoPago:r[6]||'simple',monto:_num(r[7]),mon:r[8]||'EUR',fpago:r[9]||'',monto2:_num(r[10]),mon2:r[11]||'',fpago2:r[12]||'',tc:_num(r[13]),tcArq:_num(r[14]),facturado:(()=>{try{return JSON.parse(r[15]||'false');}catch(e){return false;}})()}));
+  return (rows||[]).slice(1).filter(r=>r&&r[0]).map(r=>({id:Number(r[0]),quien:r[1]||'jua',cliente:r[2]||'',f:r[3]||'',contacto:r[4]||'',nota:r[5]||'',tipoPago:r[6]||'simple',monto:_num(r[7]),mon:r[8]||'EUR',fpago:r[9]||'',monto2:_num(r[10]),mon2:r[11]||'',fpago2:r[12]||'',tc:_num(r[13]),arsArq:_num(r[14]),facturado:(()=>{try{return JSON.parse(r[15]||'false');}catch(e){return false;}})()}));
 }
 // Crea las pestañas de Italia VACÍAS si no existen (una vez por sesión). Si falla, no se guarda nada.
 let _italiaTabsOk=false;
@@ -4476,10 +4476,14 @@ function itemMontoAfip(item,quien){
   const medios=quien==='jua'?JUA_MEDIOS:COCO_MEDIOS;
   const tcMes=D.tc[parseInt(item.f?.split('-')[1])||4]||1;
   if(item._src==='italia'){
-    // Clases de Italia: solo entran las partes cobradas por ARQ. Monto en USD (si fue en €, se pasa con el TC USD por € de la clase) × TC ARQ
-    const tcArq=Number(item.tcArq)||tcMes;
-    const parte=(m,mon,fp)=>medios.includes(fp)?itUsd(m,mon,itTc(item))*tcArq:0;
-    return parte(item.monto,item.mon,item.fpago)+(item.tipoPago==='mixto'?parte(item.monto2,item.mon2,item.fpago2):0);
+    // Clases de Italia: solo entran las partes cobradas por ARQ, por los PESOS EXACTOS que dio la app de ARQ (arsArq).
+    // (Si faltara ese dato, se usa USD × TC del mes como aproximación.)
+    const partes=[[item.monto,item.mon,item.fpago]];
+    if(item.tipoPago==='mixto')partes.push([item.monto2,item.mon2,item.fpago2]);
+    const usdArqTotal=partes.filter(x=>ARQ_MEDIOS.includes(x[2])).reduce((s,x)=>s+itUsd(x[0],x[1],itTc(item)),0);
+    const usdMio=partes.filter(x=>medios.includes(x[2])).reduce((s,x)=>s+itUsd(x[0],x[1],itTc(item)),0);
+    const ars=Number(item.arsArq)||0;
+    return ars>0&&usdArqTotal>0?ars*usdMio/usdArqTotal:usdMio*tcMes;
   }
   // Si el medio es ARQ y la clase tiene su propio TC, se usa ese (el de la app de ARQ). El resto sigue igual que antes.
   const tcDe=(fp,own)=>ARQ_MEDIOS.includes(fp)&&Number(own)>0?Number(own):tcMes;
@@ -4885,7 +4889,7 @@ function toggleMixtoItalia(q){
   document.getElementById(q+'-parte2').style.display=t==='mixto'?'block':'none';
 }
 function cancelarItalia(q){
-  const ids=q==='ig'?['desc','monto','nota']:['cliente','contacto','monto','monto2','nota','tcarq'];
+  const ids=q==='ig'?['desc','monto','nota']:['cliente','contacto','monto','monto2','nota','arsarq'];
   ids.forEach(i=>{const el=document.getElementById(q+'-'+i);if(el)el.value='';});
   if(q!=='ig'){document.getElementById(q+'-tipopago').value='simple';toggleMixtoItalia(q);}
   const lbl=document.getElementById(q+'-edit-lbl');if(lbl)lbl.textContent='';
@@ -4929,7 +4933,7 @@ function guardarClaseItalia(quien){
   const tipoPago=v('tipopago');
   const tc=parseFloat(v('tc'))||Number(D.italiaTc)||1.1;
   const data={quien,cliente,f:v('fecha')||hoy(),contacto:v('contacto').trim(),nota:v('nota').trim(),tipoPago,
-    monto,mon:v('mon'),fpago:v('fpago'),tc,tcArq:parseFloat(v('tcarq'))||0,
+    monto,mon:v('mon'),fpago:v('fpago'),tc,arsArq:parseFloat(v('arsarq'))||0,
     monto2:tipoPago==='mixto'?(parseFloat(v('monto2'))||0):0,mon2:tipoPago==='mixto'?v('mon2'):'',fpago2:tipoPago==='mixto'?v('fpago2'):''};
   D.italiaTc=tc;
   if(_itEdit.q===q){const c=D.italiaClases.find(x=>x.id===_itEdit.id);if(c)Object.assign(c,data);}
@@ -4943,7 +4947,7 @@ function editClaseItalia(id){
   const set=(i,val)=>{document.getElementById(q+'-'+i).value=val??'';};
   set('cliente',c.cliente);set('fecha',c.f);set('contacto',c.contacto);set('nota',c.nota);
   set('tipopago',c.tipoPago||'simple');toggleMixtoItalia(q);
-  set('monto',c.monto);set('mon',c.mon||'EUR');set('fpago',c.fpago||'efectivo');set('tc',itTc(c));set('tcarq',c.tcArq||'');
+  set('monto',c.monto);set('mon',c.mon||'EUR');set('fpago',c.fpago||'efectivo');set('tc',itTc(c));set('arsarq',c.arsArq||'');
   if(c.tipoPago==='mixto'){set('monto2',c.monto2);set('mon2',c.mon2||'EUR');set('fpago2',c.fpago2||'efectivo');}
   document.getElementById(q+'-edit-lbl').textContent='Editando: '+c.cliente;
   const fm=document.getElementById('form-'+q);fm.style.display='block';fm.scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -4971,7 +4975,7 @@ function rItalia(){
     <tr class="totr"><td style="font-family:var(--sans);text-align:left">Ganancia neta</td><td>${fE(t.netoE)}</td><td style="color:${t.neto>=0?'#1a7a40':'var(--dan)'}">${fU(t.neto)}</td></tr>
     <tr><td style="font-family:var(--sans);text-align:left;color:var(--t2)">Cada uno (50/50)</td><td style="color:var(--t2)">${fE(t.netoE/2)}</td><td style="color:var(--t2)">${fU(t.neto/2)}</td></tr>
   </tbody></table>
-  <div style="font-size:11px;color:var(--t3);margin-top:8px">A la pestaña Ingresos pasa solo el saldo positivo de la temporada (mientras esté en negativo, no aparece) y se actualiza a medida que cargás clases. No entra en el Balance mensual, ni en Gastos del mes. En AFIP solo entra lo cobrado por ARQ (con el TC ARQ).</div>`;
+  <div style="font-size:11px;color:var(--t3);margin-top:8px">A la pestaña Ingresos pasa solo el saldo positivo de la temporada (mientras esté en negativo, no aparece) y se actualiza a medida que cargás clases. No entra en el Balance mensual, ni en Gastos del mes. En AFIP solo entra lo cobrado por ARQ (por los pesos que dio ARQ).</div>`;
   // Gastos
   const gs=[...D.italiaGastos].sort((a,b)=>(b.f||'').localeCompare(a.f||''));
   document.getElementById('lista-ig').innerHTML=gs.length?`<table class="vt"><thead><tr><th>Descripción</th><th>Fecha</th><th>Categoría</th><th>Pago</th><th class="r">Monto</th><th class="r">USD</th><th style="width:64px"></th></tr></thead><tbody>${gs.map(g=>`<tr>
