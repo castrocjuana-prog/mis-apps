@@ -1879,8 +1879,11 @@ function _varsToRows(vars){
   const rows=[['anio','mes','id','fecha','desc','cat','monto','sub','mon']];
   Object.entries(vars||{}).forEach(([m,arr])=>{
     (arr||[]).forEach(g=>{
-      // col I (mon): 'EUR' para gastos en euros; vacío = pesos (así quedan todas las filas viejas, sin cambios)
-      rows.push([varAnio(g),Number(m),String(g.id),g.f||'',g.d||'',g.c||'',g.m||0,g.sub||'',g.mon==='EUR'?'EUR':'']);
+      // La marca de euros viaja PEGADA a la fila, en la col H (sub): 'EUR' o 'Temporada|EUR'. Las versiones viejas
+      // reescriben H tal cual en la misma fila, así que nunca se corre. La col I (mon) es solo para leer fácil en el Sheet.
+      // Gastos en pesos: H e I quedan como siempre (filas viejas sin cambios).
+      const eur=g.mon==='EUR';
+      rows.push([varAnio(g),Number(m),String(g.id),g.f||'',g.d||'',g.c||'',g.m||0,eur?(g.sub?g.sub+'|EUR':'EUR'):(g.sub||''),eur?'EUR':'']);
     });
   });
   return rows;
@@ -1890,7 +1893,9 @@ function _rowsToVars(rows){
   (rows||[]).slice(1).forEach(r=>{
     const mes=String(r[1]||'');if(!mes)return;
     if(!vars[mes])vars[mes]=[];
-    vars[mes].push({anio:Number(r[0])||undefined,id:isNaN(r[2])?r[2]:Number(r[2]),f:r[3]||'',d:r[4]||'',c:r[5]||'',m:Number(r[6])||0,sub:r[7]||undefined,mon:r[8]==='EUR'?'EUR':undefined});
+    // La moneda sale SOLO de la col H (va pegada a la fila); la col I no se usa para leer (podría estar corrida).
+    const hp=String(r[7]||'').split('|'),eur=hp.includes('EUR'),sub=hp.filter(x=>x&&x!=='EUR').join('|');
+    vars[mes].push({anio:Number(r[0])||undefined,id:isNaN(r[2])?r[2]:Number(r[2]),f:r[3]||'',d:r[4]||'',c:r[5]||'',m:Number(r[6])||0,sub:sub||undefined,mon:eur?'EUR':undefined});
   });
   // clean empty sub
   Object.values(vars).forEach(arr=>arr.forEach(g=>{if(!g.sub)delete g.sub;if(!g.anio)delete g.anio;if(!g.mon)delete g.mon;}));
@@ -2078,7 +2083,6 @@ function _configToRows(D){
     ['anio',String(D.anio||anio)],
     ['italiaTc',String(D.italiaTc||'')],
     ['inboxHechos',JSON.stringify(D.inboxHechos||[])],
-    ['tcEurAnios',JSON.stringify(D.tcEurAnios||{})],
   ];
 }
 function _rowsToConfig(rows){
@@ -2178,7 +2182,6 @@ async function _readAllSheets(){
     italiaClases:hayItalia?_rowsToItaliaClases(get(12)):[],
     italiaTc:Number(cfg.italiaTc)||undefined,
     inboxHechos:Array.isArray(cfg.inboxHechos)?cfg.inboxHechos:[],
-    tcEurAnios:(cfg.tcEurAnios&&typeof cfg.tcEurAnios==='object')?cfg.tcEurAnios:{},
   };
 }
 
@@ -2322,7 +2325,7 @@ function _fusionar(actual,nuevos){
 // ── AGENTES_INBOX: bandeja donde los agentes (Pepa, Gastón...) dejan registros. La app NUNCA escribe ni borra en esa pestaña.
 // Columnas: A id (único) · B destino · C datos (JSON) · D agente · E creado · F nota
 //  destino VARS / CLASES / CHANGAS / ITALIA_GASTOS / ITALIA_CLASES → datos = la fila completa (array) con el mismo formato de esa pestaña
-//    (VARS desde v23: 9 columnas, la 9ª es 'EUR' para gastos en euros o '' para pesos)
+//    (VARS desde v23, gasto en euros: col H (sub) = 'EUR' (o 'Temporada|EUR' en Taller) y col I = 'EUR'. La moneda se lee de la H.)
 //  destino FIJOS_MONTO → datos = {"anio":2026,"id":<id del fijo>,"mes":11,"monto":12345,"fecha":"2026-11-05"} (solo si ese mes está vacío)
 // Cada registro se absorbe una sola vez (sus ids quedan en CONFIG → inboxHechos).
 const INBOX_TAB='AGENTES_INBOX';
@@ -2714,19 +2717,21 @@ const gV=m=>{
 };
 // ── Variables en euros (desde dic 2026, viviendo en Italia) ──
 // Cada gasto variable es en pesos (mon vacío, como siempre) o en euros (mon='EUR').
-// TC del euro = dólares por euro, UNO POR MES y por año: D.tcEurAnios={2026:{11:1.16,12:1.16},2027:{...}}.
+// TC del euro = dólares por euro, UNO POR MES y por año. Se guarda DENTRO de tcAnios (fila que ya existe en CONFIG),
+// bajo la clave 'eur': D.tcAnios.eur={2026:{11:1.16,12:1.16},2027:{...}}. Así no hace falta una fila nueva en CONFIG.
+const _tcEur=()=>(D.tcAnios&&D.tcAnios.eur&&typeof D.tcAnios.eur==='object')?D.tcAnios.eur:{};
 // Para sumarlo con el resto, un gasto en € se pasa a pesos equivalentes: € × (USD/€) × ($/USD) del mes;
 // así el USD≈ que muestra la app es exacto: € × (USD/€).
 function tcEurM(m,y){
   y=y||anio;
-  const t=(D.tcEurAnios&&D.tcEurAnios[y])||{};
+  const t=_tcEur()[y]||{};
   if(Number(t[m]))return Number(t[m]);
   for(let k=m-1;k>=1;k--)if(Number(t[k]))return Number(t[k]);          // mes sin cargar: el último mes cargado
-  const p=(D.tcEurAnios&&D.tcEurAnios[y-1])||{};
+  const p=_tcEur()[y-1]||{};
   for(let k=12;k>=1;k--)if(Number(p[k]))return Number(p[k]);
   return Number(D.italiaTc)||1.1;
 }
-const tcEurCargado=(m,y)=>!!Number(((D.tcEurAnios&&D.tcEurAnios[y||anio])||{})[m]);
+const tcEurCargado=(m,y)=>!!Number((_tcEur()[y||anio]||{})[m]);
 const esEur=g=>!!g&&g.mon==='EUR';
 const vA=(g,m)=>esEur(g)?g.m*tcEurM(m,varAnio(g))*(D.tc[m]||1400):(g.m||0);   // pesos (o equivalente en pesos)
 const vUSD=(g,m)=>esEur(g)?g.m*tcEurM(m,varAnio(g)):toUSD(g.m||0,m);           // dólares
@@ -3906,7 +3911,7 @@ function rDolar(){
   }
   const ge=document.getElementById('tce-grid');
   if(ge){
-    const te=(D.tcEurAnios&&D.tcEurAnios[anio])||{};
+    const te=_tcEur()[anio]||{};
     ge.innerHTML='';
     for(let m=1;m<=12;m++){
       ge.innerHTML+=`<div class="tc-item ${m===mes?'ama':''}">
@@ -3934,10 +3939,11 @@ function guardarTC(){
   for(let m=1;m<=12;m++){const e=document.getElementById(`tc-${m}`);if(e)D.tc[m]=parseFloat(e.value)||1400;}
   // Euro: solo se guardan los meses que tienen un valor
   if(document.getElementById('tce-1')){
-    if(!D.tcEurAnios||typeof D.tcEurAnios!=='object')D.tcEurAnios={};
-    const o=Object.assign({},D.tcEurAnios[anio]||{});
+    const te=Object.assign({},_tcEur());
+    const o=Object.assign({},te[anio]||{});
     for(let m=1;m<=12;m++){const v=parseFloat(String(document.getElementById(`tce-${m}`).value).replace(',','.'));if(v>0)o[m]=v;else delete o[m];}
-    if(Object.keys(o).length)D.tcEurAnios[anio]=o;else delete D.tcEurAnios[anio];
+    if(Object.keys(o).length)te[anio]=o;else delete te[anio];
+    if(Object.keys(te).length)D.tcAnios.eur=te;else delete D.tcAnios.eur;
   }
   save();rDolar();
   const btn=event.target;btn.textContent='✓ Guardado';
