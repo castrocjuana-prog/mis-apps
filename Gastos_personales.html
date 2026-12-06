@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v22b-dic-bandeja-agentes</div>
+    <div class="logo-s">Jua &amp; Coco · v23-dic-variables-euros</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -566,7 +566,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
   <div class="ptitle" id="ttl-var">Gastos del mes — Abril 2026</div>
   <div class="card">
     <div class="clbl" style="margin-bottom:10px">Nuevo gasto</div>
-    <div class="fg fg5" style="margin-bottom:8px">
+    <div class="fg fg5" style="margin-bottom:8px;grid-template-columns:2fr 80px 100px 60px 100px 36px">
       <input id="var-desc" placeholder="Descripción">
       <input id="var-fecha" type="date">
       <select id="var-cat" onchange="onVarCatChange(this)">
@@ -575,7 +575,8 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         <option>Lancha</option><option>ObraCasa</option><option>Mapuches</option><option>Viaje</option>
         <option>Impuestos</option><option>Taller</option><option>Servicios</option><option>Entretenimiento</option><option>Luna</option><option>Otros</option>
       </select>
-      <input id="var-monto" type="number" placeholder="$ ARS">
+      <select id="var-mon" title="Moneda"><option value="EUR" selected>€</option><option value="ARS">$</option></select>
+      <input id="var-monto" type="number" step="0.01" placeholder="Monto">
       <button class="btn bp" onclick="agregarVar()" style="padding:6px">+</button>
     </div>
     <div id="var-sub-row" style="display:none;margin-bottom:10px;">
@@ -1795,6 +1796,12 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
     <p style="font-size:11px;color:var(--t3);margin-top:10px">Usado para convertir todos los montos en ARS a USD en el resumen y tablas.</p>
   </div>
   <div class="card">
+    <div class="clbl" style="margin-bottom:12px">Euro: dólares por cada € — cada mes</div>
+    <div class="tc-grid" id="tce-grid"></div>
+    <button class="btn bp" onclick="guardarTC()">Guardar tipo de cambio</button>
+    <p style="font-size:11px;color:var(--t3);margin-top:10px">Para los gastos del día a día en euros (Gastos del mes). Ej: 1,16 = cada € son USD 1,16. Si un mes queda vacío, usa el último mes cargado.</p>
+  </div>
+  <div class="card">
     <div class="clbl" style="margin-bottom:12px">Resumen de gastos totales en USD por mes</div>
     <div id="tc-resumen"><table class="ct"><thead><tr><th>Mes</th><th>TC $/USD</th><th>Total ARS</th><th>≈ USD</th></tr></thead><tbody><tr style="background:var(--accL)">
         <td style="font-family:var(--sans)">Enero</td>
@@ -1869,10 +1876,14 @@ async function mkSh(nm){const t=await getT();const r=await fetch(`https://sheets
 
 function _varsToRows(vars){
   // vars = {1:[...],2:[...],...}
-  const rows=[['anio','mes','id','fecha','desc','cat','monto','sub']];
+  const rows=[['anio','mes','id','fecha','desc','cat','monto','sub','mon']];
   Object.entries(vars||{}).forEach(([m,arr])=>{
     (arr||[]).forEach(g=>{
-      rows.push([varAnio(g),Number(m),String(g.id),g.f||'',g.d||'',g.c||'',g.m||0,g.sub||'']);
+      // La marca de euros viaja PEGADA a la fila, en la col H (sub): 'EUR' o 'Temporada|EUR'. Las versiones viejas
+      // reescriben H tal cual en la misma fila, así que nunca se corre. La col I (mon) es solo para leer fácil en el Sheet.
+      // Gastos en pesos: H e I quedan como siempre (filas viejas sin cambios).
+      const eur=g.mon==='EUR';
+      rows.push([varAnio(g),Number(m),String(g.id),g.f||'',g.d||'',g.c||'',g.m||0,eur?(g.sub?g.sub+'|EUR':'EUR'):(g.sub||''),eur?'EUR':'']);
     });
   });
   return rows;
@@ -1882,10 +1893,12 @@ function _rowsToVars(rows){
   (rows||[]).slice(1).forEach(r=>{
     const mes=String(r[1]||'');if(!mes)return;
     if(!vars[mes])vars[mes]=[];
-    vars[mes].push({anio:Number(r[0])||undefined,id:isNaN(r[2])?r[2]:Number(r[2]),f:r[3]||'',d:r[4]||'',c:r[5]||'',m:Number(r[6])||0,sub:r[7]||undefined});
+    // La moneda sale SOLO de la col H (va pegada a la fila); la col I no se usa para leer (podría estar corrida).
+    const hp=String(r[7]||'').split('|'),eur=hp.includes('EUR'),sub=hp.filter(x=>x&&x!=='EUR').join('|');
+    vars[mes].push({anio:Number(r[0])||undefined,id:isNaN(r[2])?r[2]:Number(r[2]),f:r[3]||'',d:r[4]||'',c:r[5]||'',m:Number(r[6])||0,sub:sub||undefined,mon:eur?'EUR':undefined});
   });
   // clean empty sub
-  Object.values(vars).forEach(arr=>arr.forEach(g=>{if(!g.sub)delete g.sub;if(!g.anio)delete g.anio;}));
+  Object.values(vars).forEach(arr=>arr.forEach(g=>{if(!g.sub)delete g.sub;if(!g.anio)delete g.anio;if(!g.mon)delete g.mon;}));
   return vars;
 }
 
@@ -2126,7 +2139,7 @@ function _buildSheetData(D){
 // ── Leer todas las pestañas ──
 async function _readAllSheets(){
   const t=await getT();
-  const ranges=['CONFIG!A1:B200','VARS!A1:H10000','FIJOS!A1:AG500','AIRBNB!A1:J500','MAPUCHES!A1:G500','CLASES!A1:P2000','CHANGAS!A1:K2000','PAT!A1:G100','CREDENCIALES!A1:G100','ACEITES!A1:F200','LUNA!A1:E500'];
+  const ranges=['CONFIG!A1:B200','VARS!A1:I10000','FIJOS!A1:AG500','AIRBNB!A1:J500','MAPUCHES!A1:G500','CLASES!A1:P2000','CHANGAS!A1:K2000','PAT!A1:G100','CREDENCIALES!A1:G100','ACEITES!A1:F200','LUNA!A1:E500'];
   // Italia: solo si las pestañas ya existen
   const rt=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SID}?fields=sheets.properties.title`,{headers:{Authorization:`Bearer ${t}`}});
   if(!rt.ok)throw new Error('Error leyendo la estructura del Sheet');
@@ -2193,7 +2206,7 @@ let _rowCounts=null;
 let _permitirReduccion=false; // solo se activa al importar un backup JSON (el usuario confirma)
 const MAX_FILAS_MENOS=3;
 const _GUARD_TABS=['VARS','FIJOS','AIRBNB','MAPUCHES','CLASES','CHANGAS','PAT','CREDENCIALES','ACEITES','LUNA','ITALIA_GASTOS','ITALIA_CLASES'];
-const _READ_RANGES={VARS:'VARS!A1:H10000',FIJOS:'FIJOS!A1:AG500',AIRBNB:'AIRBNB!A1:J500',MAPUCHES:'MAPUCHES!A1:G500',CLASES:'CLASES!A1:P2000',CHANGAS:'CHANGAS!A1:K2000',PAT:'PAT!A1:G100',CREDENCIALES:'CREDENCIALES!A1:G100',ACEITES:'ACEITES!A1:F200',LUNA:'LUNA!A1:E500',ITALIA_GASTOS:'ITALIA_GASTOS!A1:I2000',ITALIA_CLASES:'ITALIA_CLASES!A1:P2000'};
+const _READ_RANGES={VARS:'VARS!A1:I10000',FIJOS:'FIJOS!A1:AG500',AIRBNB:'AIRBNB!A1:J500',MAPUCHES:'MAPUCHES!A1:G500',CLASES:'CLASES!A1:P2000',CHANGAS:'CHANGAS!A1:K2000',PAT:'PAT!A1:G100',CREDENCIALES:'CREDENCIALES!A1:G100',ACEITES:'ACEITES!A1:F200',LUNA:'LUNA!A1:E500',ITALIA_GASTOS:'ITALIA_GASTOS!A1:I2000',ITALIA_CLASES:'ITALIA_CLASES!A1:P2000'};
 
 async function _leerConteoFilas(){
   const t=await getT();
@@ -2312,6 +2325,7 @@ function _fusionar(actual,nuevos){
 // ── AGENTES_INBOX: bandeja donde los agentes (Pepa, Gastón...) dejan registros. La app NUNCA escribe ni borra en esa pestaña.
 // Columnas: A id (único) · B destino · C datos (JSON) · D agente · E creado · F nota
 //  destino VARS / CLASES / CHANGAS / ITALIA_GASTOS / ITALIA_CLASES → datos = la fila completa (array) con el mismo formato de esa pestaña
+//    (VARS desde v23, gasto en euros: col H (sub) = 'EUR' (o 'Temporada|EUR' en Taller) y col I = 'EUR'. La moneda se lee de la H.)
 //  destino FIJOS_MONTO → datos = {"anio":2026,"id":<id del fijo>,"mes":11,"monto":12345,"fecha":"2026-11-05"} (solo si ese mes está vacío)
 // Cada registro se absorbe una sola vez (sus ids quedan en CONFIG → inboxHechos).
 const INBOX_TAB='AGENTES_INBOX';
@@ -2701,7 +2715,29 @@ const gV=m=>{
     .map(g=>({...g,c:'Luna',d:g.d}));
   return [...vars,...lunaItems];
 };
-const tvM=m=>gV(m).reduce((s,g)=>s+g.m,0);
+// ── Variables en euros (desde dic 2026, viviendo en Italia) ──
+// Cada gasto variable es en pesos (mon vacío, como siempre) o en euros (mon='EUR').
+// TC del euro = dólares por euro, UNO POR MES y por año. Se guarda DENTRO de tcAnios (fila que ya existe en CONFIG),
+// bajo la clave 'eur': D.tcAnios.eur={2026:{11:1.16,12:1.16},2027:{...}}. Así no hace falta una fila nueva en CONFIG.
+const _tcEur=()=>(D.tcAnios&&D.tcAnios.eur&&typeof D.tcAnios.eur==='object')?D.tcAnios.eur:{};
+// Para sumarlo con el resto, un gasto en € se pasa a pesos equivalentes: € × (USD/€) × ($/USD) del mes;
+// así el USD≈ que muestra la app es exacto: € × (USD/€).
+function tcEurM(m,y){
+  y=y||anio;
+  const t=_tcEur()[y]||{};
+  if(Number(t[m]))return Number(t[m]);
+  for(let k=m-1;k>=1;k--)if(Number(t[k]))return Number(t[k]);          // mes sin cargar: el último mes cargado
+  const p=_tcEur()[y-1]||{};
+  for(let k=12;k>=1;k--)if(Number(p[k]))return Number(p[k]);
+  return Number(D.italiaTc)||1.1;
+}
+const tcEurCargado=(m,y)=>!!Number((_tcEur()[y||anio]||{})[m]);
+const esEur=g=>!!g&&g.mon==='EUR';
+const vA=(g,m)=>esEur(g)?g.m*tcEurM(m,varAnio(g))*(D.tc[m]||1400):(g.m||0);   // pesos (o equivalente en pesos)
+const vUSD=(g,m)=>esEur(g)?g.m*tcEurM(m,varAnio(g)):toUSD(g.m||0,m);           // dólares
+const fEur2=n=>'€\u202f'+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:Number(n)%1?2:0,maximumFractionDigits:2}); // euros con centavos
+const fVar=g=>esEur(g)?fEur2(g.m):fmt(g.m);
+const tvM=m=>gV(m).reduce((s,g)=>s+vA(g,m),0);
 // Monto de un gasto fijo en un mes. Los pagos anuales se reparten: montoAnual ÷ 12 por mes.
 const fijoMes=(f,m)=>f.tipo==='anual'?((Number(f.montoAnual)||0)/12):((f.m&&f.m[m])||0);
 const tfM=m=>getFijos().reduce((s,f)=>s+fijoMes(f,m),0);
@@ -2966,7 +3002,7 @@ function rVar(){
   document.getElementById('ttl-var').textContent='Gastos del mes — '+ML[mes]+' '+anio;
   document.getElementById('var-card-lbl').textContent='Gastos de '+ML[mes];
   const tc=D.tc[mes]||1400;
-  document.getElementById('var-tc-info').textContent='TC: $'+tc.toLocaleString('es-AR')+'/USD';
+  document.getElementById('var-tc-info').textContent='TC: $'+tc.toLocaleString('es-AR')+'/USD · €1 = USD '+tcEurM(mes).toLocaleString('es-AR',{maximumFractionDigits:3})+(tcEurCargado(mes)?'':' (sin cargar este mes)');
 
   // Gastos locales
   const gs=[...gV(mes)].sort((a,b)=>a.f.localeCompare(b.f));
@@ -2980,7 +3016,7 @@ function rVar(){
   }
 
   let h=`<table class="vt"><thead><tr>
-    <th>Descripción</th><th>Fecha</th><th>Categoría</th><th class="r">ARS</th><th class="r">USD≈</th><th style="width:32px"></th>
+    <th>Descripción</th><th>Fecha</th><th>Categoría</th><th class="r">Monto</th><th class="r">USD≈</th><th style="width:32px"></th>
   </tr></thead><tbody>`;
 
   gs.forEach(g=>{
@@ -3000,8 +3036,8 @@ function rVar(){
           ${CATS.map(c=>`<option value="${c}" ${c===g.c?'selected':''}>${c}</option>`).join('')}
         </select>${subBadge}
       </td>
-      <td class="r" style="font-weight:500">${fmt(g.m)}</td>
-      <td class="r" style="color:var(--t3);font-size:11px">${fU(toUSD(g.m,mes))}</td>
+      <td class="r" style="font-weight:500">${fVar(g)}</td>
+      <td class="r" style="color:var(--t3);font-size:11px">${fU(vUSD(g,mes))}</td>
       <td><button class="btn bd" onclick="elimVar(${g.id})">×</button></td>
     </tr>`;
   });
@@ -3026,8 +3062,11 @@ function rVar(){
   }
 
   const totLocal=tvM(mes);
+  // Total en la moneda de cada gasto (€ y/o $) + el total en USD
+  const _gsM=gV(mes),totE=_gsM.filter(esEur).reduce((s,g)=>s+g.m,0),totP=_gsM.filter(g=>!esEur(g)).reduce((s,g)=>s+(g.m||0),0);
+  const totTxt=[totE?fEur2(Math.round(totE*100)/100):'',totP?fmt(totP):''].filter(Boolean).join(' + ')||fmt(0);
   // OBR gastos NO se suman al total personal — son gastos del taller, no personales
-  h+=`<tr class="totr"><td colspan="3">Total ${ML[mes]}</td><td class="r">${fmt(totLocal)}</td><td class="r" style="font-family:var(--mono);font-size:11px;color:var(--t2)">${fU(toUSD(totLocal,mes))}</td><td></td></tr>`;
+  h+=`<tr class="totr"><td colspan="3">Total ${ML[mes]}</td><td class="r">${totTxt}</td><td class="r" style="font-family:var(--mono);font-size:11px;color:var(--t2)">${fU(toUSD(totLocal,mes))}</td><td></td></tr>`;
   h+=`</tbody></table>`;
   document.getElementById('lista-var').innerHTML=h;
 }
@@ -3047,6 +3086,7 @@ async function agregarVar(){
   if(!D.vars[mes])D.vars[mes]=[];
   const entry={id:Date.now(),anio,d,f:fecha,c:cat,m};
   if(sub)entry.sub=sub;
+  if((document.getElementById('var-mon')?.value||'ARS')==='EUR')entry.mon='EUR';
   D.vars[mes].push(entry);
   save();rVar();
   document.getElementById('var-desc').value='';document.getElementById('var-monto').value='';
@@ -3055,7 +3095,7 @@ async function agregarVar(){
   if(subRow)subRow.style.display='none';
 
   // Si es Taller, sync a OBR
-  if(cat==='Taller') await syncTallerOBR(fecha, d, m);
+  if(cat==='Taller') await syncTallerOBR(fecha, d, Math.round(vA(entry,mes)));
 }
 function elimVar(id){D.vars[mes]=D.vars[mes].filter(g=>g.id!==id);save();rVar();}
 
@@ -3088,7 +3128,7 @@ function rResCat(){
   if(tipo==='mes'){
     document.getElementById('rescat-lbl').textContent='Mensual — '+ML[mes]+' '+anio;
     const ct={};CATS.forEach(c=>ct[c]=0);
-    gV(mes).forEach(g=>{if(ct[g.c]!==undefined)ct[g.c]+=g.m;});
+    gV(mes).forEach(g=>{if(ct[g.c]!==undefined)ct[g.c]+=vA(g,mes);});
     // OBR Taller gastos NO se suman — son del taller, no personales
     getFijos().forEach(f=>{
       const v=fijoMes(f,mes);if(!v)return;
@@ -3099,7 +3139,7 @@ function rResCat(){
     const tot=Object.values(ct).reduce((s,v)=>s+v,0);
     const chartData=CATS.filter(c=>ct[c]>0).map(c=>({label:c,value:ct[c],color:CC[c]}));
 
-    let table=`<table class="ct"><thead><tr><th>Categoría</th><th>ARS</th><th>USD≈</th><th>%</th></tr></thead><tbody>`;
+    let table=`<table class="ct"><thead><tr><th>Categoría</th><th>${gV(mes).some(esEur)?'$ (€ pasados a $)':'ARS'}</th><th>USD≈</th><th>%</th></tr></thead><tbody>`;
     CATS.forEach(c=>{const v=ct[c],pct=tot>0?Math.round(v/tot*100):0;
       table+=`<tr><td><span class="dot" style="background:${CC[c]};margin-right:6px"></span>${c}</td>
         <td class="${v>0?'':'zero'}">${v>0?fmt(v):'—'}</td>
@@ -3130,7 +3170,7 @@ function rResCat(){
     document.getElementById('rescat-lbl').textContent='Anual '+anio+' — por categoría';
     const cd={};CATS.forEach(c=>{cd[c]={};for(let m=1;m<=12;m++)cd[c][m]=0;});
     for(let m=1;m<=12;m++){
-      gV(m).forEach(g=>{if(cd[g.c])cd[g.c][m]=(cd[g.c][m]||0)+g.m;});
+      gV(m).forEach(g=>{if(cd[g.c])cd[g.c][m]=(cd[g.c][m]||0)+vA(g,m);});
       // OBR Taller NO se suma al resumen por categoría personal
       // Fijos
       getFijos().forEach(f=>{
@@ -3164,7 +3204,7 @@ function rResCat(){
       </div>
       <div style="overflow-x:auto"><table class="ct" style="min-width:900px"><thead><tr><th>Categoría</th>`;
     for(let m=1;m<=12;m++)h+=`<th class="${m===mes?'ma':''}">${MC[m]}</th>`;
-    h+=`<th>Total ARS</th><th>Total USD≈</th></tr></thead><tbody>`;
+    h+=`<th>Total ${[1,2,3,4,5,6,7,8,9,10,11,12].some(m=>gV(m).some(esEur))?'$ (€ pasados a $)':'ARS'}</th><th>Total USD≈</th></tr></thead><tbody>`;
     CATS.forEach(c=>{
       const tARS=Object.values(cd[c]).reduce((s,v)=>s+v,0);
       const tUSD=Object.entries(cd[c]).reduce((s,[m,v])=>s+toUSD(v,parseInt(m)),0);
@@ -3242,7 +3282,7 @@ function rVeh(){
     const allItems=[
       ...varGastos.map(g=>{
         const notaObj=reps.find(r=>r.varId===g.id);
-        return {tipo:'var',fecha:g.f,desc:g.d,monto:g.m,mon:'ARS',nota:notaObj?notaObj.nota:'',repId:notaObj?notaObj.id:null,varId:g.id,mes:g._mes};
+        return {tipo:'var',fecha:g.f,desc:g.d,monto:vA(g,g._mes),mon:'ARS',nota:notaObj?notaObj.nota:'',repId:notaObj?notaObj.id:null,varId:g.id,mes:g._mes};
       }),
       ...reps.filter(r=>!r.varId).map(r=>({tipo:'manual',fecha:r.f,desc:r.desc,monto:r.monto,mon:r.mon,nota:r.nota,repId:r.id,varId:null,mes:null}))
     ].sort((a,b)=>b.fecha.localeCompare(a.fecha));
@@ -3262,8 +3302,8 @@ function rVeh(){
     h+=`<table class="ct"><thead><tr><th style="text-align:left">Mes</th><th>${v.catComb}</th><th>Repuestos</th><th>Seguro</th><th>Total</th></tr></thead><tbody>`;
     let tC=0,tR=0,tS=0;
     for(let m=1;m<=12;m++){
-      const comb=gV(m).filter(g=>g.c===v.catComb).reduce((s,g)=>s+g.m,0);
-      const rep=gV(m).filter(g=>g.c===v.catSeg).reduce((s,g)=>s+g.m,0);
+      const comb=gV(m).filter(g=>g.c===v.catComb).reduce((s,g)=>s+vA(g,m),0);
+      const rep=gV(m).filter(g=>g.c===v.catSeg).reduce((s,g)=>s+vA(g,m),0);
       const seg=getFijos().filter(f=>f.cat===v.catSeg&&f.tipo!=='anual').reduce((s,f)=>s+(f.m[m]||0),0);
       const tot=comb+rep+seg;tC+=comb;tR+=rep;tS+=seg;
       if(tot>0||m<=mes){
@@ -3303,7 +3343,7 @@ function rVeh(){
   const lItems=[
     ...lVarGastos.map(g=>{
       const notaObj=lReps.find(r=>r.varId===g.id);
-      return {tipo:'var',fecha:g.f,desc:g.d,monto:g.m,mon:'ARS',nota:notaObj?notaObj.nota:'',repId:notaObj?notaObj.id:null,varId:g.id,mes:g._mes};
+      return {tipo:'var',fecha:g.f,desc:g.d,monto:vA(g,g._mes),mon:'ARS',nota:notaObj?notaObj.nota:'',repId:notaObj?notaObj.id:null,varId:g.id,mes:g._mes};
     }),
     ...lReps.filter(r=>!r.varId).map(r=>({tipo:'manual',fecha:r.f,desc:r.desc,monto:r.monto,mon:r.mon,nota:r.nota,repId:r.id,varId:null,mes:null}))
   ].sort((a,b)=>b.fecha.localeCompare(a.fecha));
@@ -3323,12 +3363,12 @@ function rVeh(){
   let ltots={n:0,r:0,a:0,m:0,p:0};
   for(let m=1;m<=12;m++){
     const vms=gV(m).filter(g=>g.c==='Lancha');
-    const nafta=gV(m).filter(g=>g.c==='Nafta'&&g.d&&g.d.toLowerCase().includes('lancha')).reduce((s,g)=>s+g.m,0);
-    const rep=vms.filter(g=>g.d&&/repuesto/i.test(g.d)).reduce((s,g)=>s+g.m,0);
-    const arr=vms.filter(g=>g.d&&/arregl|service/i.test(g.d)).reduce((s,g)=>s+g.m,0);
-    const mant=vms.filter(g=>g.d&&/mant/i.test(g.d)).reduce((s,g)=>s+g.m,0);
-    const pap=vms.filter(g=>g.d&&/papel|vtv|seguro|patente/i.test(g.d)).reduce((s,g)=>s+g.m,0);
-    const resto=vms.reduce((s,g)=>s+g.m,0)-rep-arr-mant-pap;
+    const nafta=gV(m).filter(g=>g.c==='Nafta'&&g.d&&g.d.toLowerCase().includes('lancha')).reduce((s,g)=>s+vA(g,m),0);
+    const rep=vms.filter(g=>g.d&&/repuesto/i.test(g.d)).reduce((s,g)=>s+vA(g,m),0);
+    const arr=vms.filter(g=>g.d&&/arregl|service/i.test(g.d)).reduce((s,g)=>s+vA(g,m),0);
+    const mant=vms.filter(g=>g.d&&/mant/i.test(g.d)).reduce((s,g)=>s+vA(g,m),0);
+    const pap=vms.filter(g=>g.d&&/papel|vtv|seguro|patente/i.test(g.d)).reduce((s,g)=>s+vA(g,m),0);
+    const resto=vms.reduce((s,g)=>s+vA(g,m),0)-rep-arr-mant-pap;
     const nTotal=nafta+resto;
     const tot=nTotal+rep+arr+mant+pap;
     ltots.n+=nTotal;ltots.r+=rep;ltots.a+=arr;ltots.m+=mant;ltots.p+=pap;
@@ -3869,7 +3909,18 @@ function rDolar(){
       <input type="number" id="tc-${m}" value="${D.tc[m]||1400}" step="10">
     </div>`;
   }
-  let h=`<table class="ct"><thead><tr><th>Mes</th><th>TC $/USD</th><th>Total ARS</th><th>≈ USD</th></tr></thead><tbody>`;
+  const ge=document.getElementById('tce-grid');
+  if(ge){
+    const te=_tcEur()[anio]||{};
+    ge.innerHTML='';
+    for(let m=1;m<=12;m++){
+      ge.innerHTML+=`<div class="tc-item ${m===mes?'ama':''}">
+        <div class="tc-mes">${ML[m]}</div>
+        <input type="number" id="tce-${m}" value="${Number(te[m])||''}" placeholder="${tcEurM(m)}" step="0.01">
+      </div>`;
+    }
+  }
+  let h=`<table class="ct"><thead><tr><th>Mes</th><th>TC $/USD</th><th>Total en $ (los € pasados a $)</th><th>≈ USD</th></tr></thead><tbody>`;
   for(let m=1;m<=12;m++){
     const tv=tvM(m),tf=tfM(m),tot=tv+tf,tc=D.tc[m]||1400;
     if(tot>0||m<=mes){
@@ -3886,9 +3937,17 @@ function rDolar(){
 }
 function guardarTC(){
   for(let m=1;m<=12;m++){const e=document.getElementById(`tc-${m}`);if(e)D.tc[m]=parseFloat(e.value)||1400;}
+  // Euro: solo se guardan los meses que tienen un valor
+  if(document.getElementById('tce-1')){
+    const te=Object.assign({},_tcEur());
+    const o=Object.assign({},te[anio]||{});
+    for(let m=1;m<=12;m++){const v=parseFloat(String(document.getElementById(`tce-${m}`).value).replace(',','.'));if(v>0)o[m]=v;else delete o[m];}
+    if(Object.keys(o).length)te[anio]=o;else delete te[anio];
+    if(Object.keys(te).length)D.tcAnios.eur=te;else delete D.tcAnios.eur;
+  }
   save();rDolar();
-  const btn=event.target;btn.textContent='✓ Guardado';btn.classList.add('bp');
-  setTimeout(()=>{btn.textContent='Guardar tipo de cambio';btn.classList.remove('bp');},1800);
+  const btn=event.target;btn.textContent='✓ Guardado';
+  setTimeout(()=>{btn.textContent='Guardar tipo de cambio';},1800);
 }
 
 // ── BACKUP: EXPORTAR / IMPORTAR ──
@@ -3935,7 +3994,7 @@ function exportCSV(){
     if(f.tipo==='anual')csv+=`Anual,"${f.n}",todo el año,${f.cat||''},${f.montoAnual||0},${Math.round(toUSD(f.montoAnual||0,mes))}\n`;
     else{const v=f.m[mes]||0;if(v)csv+=`Fijo,"${f.n}",${ML[mes]},${f.cat||''},${v},${Math.round(toUSD(v,mes))}\n`;}
   });
-  gV(mes).forEach(g=>csv+=`Variable,"${g.d}",${g.f},${g.c},${g.m},${Math.round(toUSD(g.m,mes))}\n`);
+  gV(mes).forEach(g=>csv+=`Variable,"${g.d}",${g.f},${g.c},${Math.round(vA(g,mes))},${Math.round(vUSD(g,mes))}\n`);
   const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);
   a.download='gastos_'+ML[mes]+'_2026.csv';a.click();
 }
@@ -3996,21 +4055,21 @@ function rMapuches(){
       return `<tr>
         <td style="font-weight:500">${e(g.d)}</td>
         <td style="color:var(--t2);font-size:12px;font-family:var(--mono)">${(g.f||'').split('-').reverse().join('/')}</td>
-        <td class="r">${fmt(g.m)}</td>
-        <td class="r" style="font-size:11px;color:var(--t3)">${fU(Math.round(g.m/tc))}</td>
+        <td class="r">${fVar(g)}</td>
+        <td class="r" style="font-size:11px;color:var(--t3)">${fU(Math.round(vUSD(g,g._mes)))}</td>
       </tr>`;
     }).join('')}</tbody></table>`:'<span style="font-size:12px;color:var(--t3)">Sin gastos de obra todavía</span>';
-    const totVARS=varMapuches.reduce((s,g)=>s+g.m,0);
-    const totVUSD=varMapuches.reduce((s,g)=>s+g.m/(D.tc[g._mes]||1400),0);
+    const totVARS=varMapuches.reduce((s,g)=>s+vA(g,g._mes),0);
+    const totVUSD=varMapuches.reduce((s,g)=>s+vA(g,g._mes)/(D.tc[g._mes]||1400),0);
     if(varMapuches.length){totV.style.display='flex';totV.innerHTML=`<span>Total gastos variables</span><div style="text-align:right"><div style="font-family:var(--mono);font-weight:500">${fU(Math.round(totVUSD))} USD</div><div style="font-size:11px;color:var(--t3);font-family:var(--mono)">${fmt(totVARS)}</div></div>`;}
     else totV.style.display='none';
   }
 
   // Banner total
   const dirUSD=(D.mapuches||[]).reduce((s,g)=>{const tc=D.tc[parseInt((g.f||hoy()).split('-')[1])]||1400;return s+(g.mon==='USD'?g.monto:g.monto/tc);},0);
-  const varUSD=varMapuches.reduce((s,g)=>s+g.m/(D.tc[g._mes]||1400),0);
+  const varUSD=varMapuches.reduce((s,g)=>s+vA(g,g._mes)/(D.tc[g._mes]||1400),0);
   const totalUSD=dirUSD+varUSD;
-  const totalARS=(D.mapuches||[]).reduce((s,g)=>{const tc=D.tc[parseInt((g.f||hoy()).split('-')[1])]||1400;return s+(g.mon==='ARS'?g.monto:Math.round(g.monto*tc));},0)+varMapuches.reduce((s,g)=>s+g.m,0);
+  const totalARS=(D.mapuches||[]).reduce((s,g)=>{const tc=D.tc[parseInt((g.f||hoy()).split('-')[1])]||1400;return s+(g.mon==='ARS'?g.monto:Math.round(g.monto*tc));},0)+varMapuches.reduce((s,g)=>s+vA(g,g._mes),0);
   const elU=document.getElementById('mapuches-total-usd');
   const elA=document.getElementById('mapuches-total-ars');
   if(elU)elU.textContent=totalUSD>0?fU(Math.round(totalUSD))+' USD':'USD —';
