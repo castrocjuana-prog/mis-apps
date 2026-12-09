@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v23-dic-variables-euros</div>
+    <div class="logo-s">Jua &amp; Coco · v23b-dic-compritas</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -573,7 +573,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         <option>Comida</option><option>Salud</option><option>Nafta</option>
         <option>Gasoil</option><option>Mitsu</option><option>Kuga</option>
         <option>Lancha</option><option>ObraCasa</option><option>Mapuches</option><option>Viaje</option>
-        <option>Impuestos</option><option>Taller</option><option>Servicios</option><option>Entretenimiento</option><option>Luna</option><option>Otros</option>
+        <option>Impuestos</option><option>Taller</option><option>Servicios</option><option>Entretenimiento</option><option>Compritas/Ropa</option><option>Luna</option><option>Otros</option>
       </select>
       <select id="var-mon" title="Moneda"><option value="EUR" selected>€</option><option value="ARS">$</option></select>
       <input id="var-monto" type="number" step="0.01" placeholder="Monto">
@@ -1833,9 +1833,9 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 const e=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const ML=['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const MC=['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-const CATS=['Comida','Salud','Nafta','Gasoil','Mitsu','Kuga','Lancha','ObraCasa','Mapuches','Viaje','Impuestos','Taller','Servicios','Entretenimiento','Luna','Otros'];
-const CC={Comida:'#F7B731',Salud:'#E84393',Nafta:'#8B5CF6',Gasoil:'#60A5FA',Mitsu:'#34D399',Kuga:'#F97316',Lancha:'#0EA5E9',ObraCasa:'#84CC16',Mapuches:'#10B981',Viaje:'#F59E0B',Impuestos:'#F87171',Taller:'#A78BFA',Servicios:'#22D3EE',Entretenimiento:'#FBBF24',Luna:'#F472B6',Otros:'#9CA3AF'};
-const CB={Comida:'#fffbeb',Salud:'#fdf2f8',Nafta:'#f5f3ff',Gasoil:'#eff6ff',Mitsu:'#ecfdf5',Kuga:'#fff7ed',Lancha:'#f0f9ff',ObraCasa:'#f7fee7',Mapuches:'#ecfdf5',Viaje:'#fffbeb',Impuestos:'#fef2f2',Taller:'#f5f3ff',Servicios:'#ecfeff',Entretenimiento:'#fffbeb',Luna:'#fdf4ff',Otros:'#f9fafb'};
+const CATS=['Comida','Salud','Nafta','Gasoil','Mitsu','Kuga','Lancha','ObraCasa','Mapuches','Viaje','Impuestos','Taller','Servicios','Entretenimiento','Compritas/Ropa','Luna','Otros'];
+const CC={Comida:'#F7B731',Salud:'#E84393',Nafta:'#8B5CF6',Gasoil:'#60A5FA',Mitsu:'#34D399',Kuga:'#F97316',Lancha:'#0EA5E9',ObraCasa:'#84CC16',Mapuches:'#10B981',Viaje:'#F59E0B',Impuestos:'#F87171',Taller:'#A78BFA',Servicios:'#22D3EE',Entretenimiento:'#FBBF24','Compritas/Ropa':'#EC4899',Luna:'#F472B6',Otros:'#9CA3AF'};
+const CB={Comida:'#fffbeb',Salud:'#fdf2f8',Nafta:'#f5f3ff',Gasoil:'#eff6ff',Mitsu:'#ecfdf5',Kuga:'#fff7ed',Lancha:'#f0f9ff',ObraCasa:'#f7fee7',Mapuches:'#ecfdf5',Viaje:'#fffbeb',Impuestos:'#fef2f2',Taller:'#f5f3ff',Servicios:'#ecfeff',Entretenimiento:'#fffbeb','Compritas/Ropa':'#fdf2f8',Luna:'#fdf4ff',Otros:'#f9fafb'};
 
 
 
