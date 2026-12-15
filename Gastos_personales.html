@@ -248,7 +248,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
 <aside class="sb">
   <div class="logo">
     <div class="logo-t">Gastos 2026</div>
-    <div class="logo-s">Jua &amp; Coco · v23b-dic-compritas</div>
+    <div class="logo-s">Jua &amp; Coco · v23c-dic-wise</div>
   </div>
   <nav>
     <div class="ni active" onclick="goPage(&#39;fijos&#39;,this)">
@@ -1126,7 +1126,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         <input id="cj-monto" type="number" placeholder="Monto total">
         <select id="cj-mon" onchange="toggleTcJua(&#39;simple&#39;)"><option value="ARS">ARS</option><option value="USD">USD</option></select>
         <input id="cj-tc" type="number" placeholder="TC del día" style="display:none">
-        <select id="cj-fpago"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+        <select id="cj-fpago"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
         <input id="cj-nota" placeholder="Nota">
       </div>
       <!-- Mixto -->
@@ -1136,14 +1136,14 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
           <input id="cj-m1" type="number" placeholder="Monto parte 1">
           <select id="cj-mon1" onchange="toggleTcJua(&#39;m1&#39;)"><option value="ARS">ARS</option><option value="USD">USD</option></select>
           <input id="cj-tc1" type="number" placeholder="TC" style="display:none">
-          <select id="cj-fp1"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+          <select id="cj-fp1"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
         </div>
         <div style="font-size:11px;color:var(--t3);margin-bottom:4px">Parte 2</div>
         <div class="fg" style="grid-template-columns:1fr 80px 100px 140px 1fr">
           <input id="cj-m2" type="number" placeholder="Monto parte 2">
           <select id="cj-mon2" onchange="toggleTcJua(&#39;m2&#39;)"><option value="ARS">ARS</option><option value="USD">USD</option></select>
           <input id="cj-tc2" type="number" placeholder="TC" style="display:none">
-          <select id="cj-fp2"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+          <select id="cj-fp2"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
           <input id="cj-nota2" placeholder="Nota">
         </div>
       </div>
@@ -1178,7 +1178,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         <input id="cc-monto" type="number" placeholder="Monto total">
         <select id="cc-mon" onchange="toggleTcCoco(&#39;simple&#39;)"><option value="ARS">ARS</option><option value="USD">USD</option></select>
         <input id="cc-tc" type="number" placeholder="TC del día" style="display:none">
-        <select id="cc-fpago"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+        <select id="cc-fpago"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
         <input id="cc-nota" placeholder="Nota">
       </div>
       <!-- Mixto -->
@@ -1188,14 +1188,14 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
           <input id="cc-m1" type="number" placeholder="Monto parte 1">
           <select id="cc-mon1" onchange="toggleTcCoco(&#39;m1&#39;)"><option value="ARS">ARS</option><option value="USD">USD</option></select>
           <input id="cc-tc1" type="number" placeholder="TC" style="display:none">
-          <select id="cc-fp1"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+          <select id="cc-fp1"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
         </div>
         <div style="font-size:11px;color:var(--t3);margin-bottom:4px">Parte 2</div>
         <div class="fg" style="grid-template-columns:1fr 80px 100px 140px 1fr">
           <input id="cc-m2" type="number" placeholder="Monto parte 2">
           <select id="cc-mon2" onchange="toggleTcCoco(&#39;m2&#39;)"><option value="ARS">ARS</option><option value="USD">USD</option></select>
           <input id="cc-tc2" type="number" placeholder="TC" style="display:none">
-          <select id="cc-fp2"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+          <select id="cc-fp2"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
           <input id="cc-nota2" placeholder="Nota">
         </div>
       </div>
@@ -1223,7 +1223,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
         <input id="ch-monto" type="number" placeholder="Monto">
         <select id="ch-mon" onchange="toggleTcCh()"><option value="ARS">ARS $</option><option value="USD">USD $</option></select>
         <input id="ch-tc" type="number" placeholder="TC" style="display:none">
-        <select id="ch-fpago"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option></select>
+        <select id="ch-fpago"><option value="efectivo">Efectivo</option><option value="macro">Macro (Jua)</option><option value="mpjua">MP Jua</option><option value="santander">Santander (Coco)</option><option value="mpcoco">MP Coco</option><option value="pix">Pix</option><option value="zelle">Zelle</option><option value="wise">Wise</option></select>
         <select id="ch-quien"><option value="jua">Jua</option><option value="coco">Coco</option></select>
         <input id="ch-nota" placeholder="Nota (ej: render casa, proyecto X)">
         <button class="btn bp" onclick="agregarChanga()" style="padding:6px">+</button>
@@ -1618,7 +1618,7 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
       <div class="fg" style="grid-template-columns:1fr 80px 160px 110px;margin-bottom:8px">
         <input id="ig-monto" type="number" placeholder="Monto">
         <select id="ig-mon"><option value="EUR">€</option><option value="USD">USD</option></select>
-        <select id="ig-fpago"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option></select>
+        <select id="ig-fpago"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="wise">Wise</option></select>
         <input id="ig-tc" type="number" step="0.01" placeholder="USD por €" title="USD por €">
       </div>
       <input id="ig-nota" placeholder="Nota (opcional)" style="margin-bottom:8px">
@@ -1653,14 +1653,14 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
       <div class="fg" style="grid-template-columns:1fr 80px 160px;margin-bottom:8px">
         <input id="icj-monto" type="number" placeholder="Monto">
         <select id="icj-mon"><option value="EUR">€</option><option value="USD">USD</option></select>
-        <select id="icj-fpago"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+        <select id="icj-fpago"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
       </div>
       <div id="icj-parte2" style="display:none">
         <div style="font-size:11px;color:var(--t3);margin-bottom:4px">Parte 2</div>
         <div class="fg" style="grid-template-columns:1fr 80px 160px;margin-bottom:8px">
           <input id="icj-monto2" type="number" placeholder="Monto parte 2">
           <select id="icj-mon2"><option value="EUR">€</option><option value="USD">USD</option></select>
-          <select id="icj-fpago2"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+          <select id="icj-fpago2"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
         </div>
       </div>
       <input id="icj-nota" placeholder="Nota" style="margin-bottom:8px">
@@ -1695,14 +1695,14 @@ table.at td.r{text-align:right;font-family:var(--mono);font-size:12px;font-weigh
       <div class="fg" style="grid-template-columns:1fr 80px 160px;margin-bottom:8px">
         <input id="icc-monto" type="number" placeholder="Monto">
         <select id="icc-mon"><option value="EUR">€</option><option value="USD">USD</option></select>
-        <select id="icc-fpago"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+        <select id="icc-fpago"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
       </div>
       <div id="icc-parte2" style="display:none">
         <div style="font-size:11px;color:var(--t3);margin-bottom:4px">Parte 2</div>
         <div class="fg" style="grid-template-columns:1fr 80px 160px;margin-bottom:8px">
           <input id="icc-monto2" type="number" placeholder="Monto parte 2">
           <select id="icc-mon2"><option value="EUR">€</option><option value="USD">USD</option></select>
-          <select id="icc-fpago2"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option></select>
+          <select id="icc-fpago2"><option value="efectivo">Efectivo</option><option value="zelle">Zelle</option><option value="bancofrances">Banco Francés EU</option><option value="arqjua">ARQ Jua</option><option value="arqcoco">ARQ Coco</option><option value="wise">Wise</option></select>
         </div>
       </div>
       <input id="icc-nota" placeholder="Nota" style="margin-bottom:8px">
@@ -4737,7 +4737,7 @@ agregarClase=function(quien){
 };
 
 // Overrride rIng to show mixto properly
-const FPAGO_LBL2={efectivo:'Efectivo',macro:'Macro',mpjua:'MP Jua',santander:'Santander',mpcoco:'MP Coco',pix:'Pix',zelle:'Zelle',ML:'ML',transf:'Transf',arqjua:'ARQ Jua',arqcoco:'ARQ Coco'};
+const FPAGO_LBL2={efectivo:'Efectivo',macro:'Macro',mpjua:'MP Jua',santander:'Santander',mpcoco:'MP Coco',pix:'Pix',zelle:'Zelle',ML:'ML',transf:'Transf',arqjua:'ARQ Jua',arqcoco:'ARQ Coco',wise:'Wise'};
 function fmtPago(item){
   if(item.tipoPago==='mixto'){
     const a=item.mon==='USD'?fU(item.monto):fmt(item.monto);
@@ -5143,7 +5143,7 @@ function rObrIngList(){
 // ── ITALIA ──
 // Cada registro guarda su propio TC (USD por €). Gastos 50/50, ganancia compartida.
 // No entra en Gastos del mes ni en AFIP (salvo lo cobrado por ARQ, que se factura en Argentina). La ganancia neta (en USD) va a Ingresos y al Balance.
-const FP_IT={efectivo:'Efectivo',zelle:'Zelle',bancofrances:'Banco Francés EU',arqjua:'ARQ Jua',arqcoco:'ARQ Coco'};
+const FP_IT={efectivo:'Efectivo',zelle:'Zelle',bancofrances:'Banco Francés EU',arqjua:'ARQ Jua',arqcoco:'ARQ Coco',wise:'Wise'};
 const fE=n=>'€ '+Math.round(n).toLocaleString('es-AR');
 const itTc=x=>Number(x.tc)||Number(D.italiaTc)||1.1;
 const itUsd=(monto,mon,tc)=>!monto?0:(mon==='USD'?Number(monto):Number(monto)*tc);
